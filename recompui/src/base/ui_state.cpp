@@ -18,6 +18,7 @@
 
 #include "recompui/recompui.h"
 #include "recompui/config.h"
+#include "recompui/fonts.h"
 #include "recompui/program_config.h"
 #include "recompinput/recompinput.h"
 #include "recompinput/profiles.h"
@@ -71,9 +72,9 @@ const std::string& recompui::get_primary_font_family() {
     return primary_font_family;
 }
 
-static std::vector<std::string> extra_fonts;
-void recompui::register_extra_font(const std::string& font_filename) {
-    extra_fonts.push_back(font_filename);
+static std::vector<std::pair<std::string, bool>> extra_fonts;
+void recompui::register_extra_font(const std::string& font_filename, bool fallback) {
+    extra_fonts.emplace_back(font_filename, fallback);
 }
 
 bool recompui::get_cursor_visible() {
@@ -278,9 +279,9 @@ public:
             auto primary_font_path = recompui::file::get_asset_path(primary_font.c_str());
             Rml::LoadFontFace(primary_font_path.string(), false);
 
-            for (const auto& extra_font : extra_fonts) {
+            for (const auto& [extra_font, fallback] : extra_fonts) {
                 auto extra_font_path = recompui::file::get_asset_path(extra_font.c_str());
-                Rml::LoadFontFace(extra_font_path.string(), false);
+                Rml::LoadFontFace(extra_font_path.string(), fallback);
             }
         }
     }
@@ -954,6 +955,7 @@ void deinit_hook() {
     std::lock_guard lock {ui_state_mutex};
     Rml::Debugger::Shutdown();
     Rml::Shutdown();
+    recompui::release_loaded_font_bytes();
     ui_state->unload();
     ui_state.reset();
 }

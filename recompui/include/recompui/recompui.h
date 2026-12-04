@@ -30,7 +30,7 @@ namespace recompui {
     void register_primary_font(const std::string& font_filename, const std::string& font_family);
     const std::string& get_primary_font_family();
     // Any extra fonts to load after the primary font.
-    void register_extra_font(const std::string& font_filename);
+    void register_extra_font(const std::string& font_filename, bool fallback = false);
     void update_game_mod_id(const std::string &game_mod_id);
     const std::string &get_game_mod_id();
 
