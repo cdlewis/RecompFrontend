@@ -1,8 +1,10 @@
 #include "ui_select.h"
 #include "ui_pseudo_border.h"
 #include "ui_label.h"
+#include "ui_frontend_theme.h"
 
 #include <cassert>
+#include <RmlUi/Core/ElementText.h>
 
 namespace recompui {
     Option::Option(ResourceId rid, Element *parent, const SelectOption &option) :
@@ -47,6 +49,10 @@ namespace recompui {
         active_style.set_border_left_color(theme::color::PrimaryL);
         active_style.set_color(theme::color::Text);
 
+        if (const auto& skin = theme::get_frontend_theme().select) {
+            skin->option.apply(*this, {&hover_style, &focus_style, &active_style, &disabled_style}, label);
+            label->inherit_font_family(); label->inherit_line_height();
+        }
         add_style(&hover_style, hover_state);
         add_style(&focus_style, focus_state);
         add_style(&disabled_style, disabled_state);
@@ -107,7 +113,7 @@ namespace recompui {
         Element(
             rid,
             parent,
-            Events(EventType::Text, EventType::Click, EventType::Hover, EventType::Enable, EventType::Focus),
+            Events(EventType::Text, EventType::Click, EventType::Hover, EventType::Enable, EventType::Focus, EventType::Navigate),
             "select",
             false),
         selected_option_value(selected_option_value)
@@ -203,7 +209,7 @@ namespace recompui {
 
         arrow = context.create_element<Svg>(
             wrapper,
-            "icons/Caret.svg"
+            theme::get_frontend_theme().select ? theme::get_frontend_theme().select->indicator_source : "icons/Caret.svg"
         );
 
         arrow->set_display(Display::Block);
@@ -218,6 +224,16 @@ namespace recompui {
         arrow->set_color(theme::color::TextDim);
         // makes clicking on the arrow pass click interactions through to whats beneath it
         arrow->set_pointer_events(PointerEvents::None);
+        if (const auto& skin = theme::get_frontend_theme().select) {
+            skin->control.apply(*this, {&hover_style, &focus_style, nullptr, &disabled_style, &hover_disabled_style}, this, arrow, focus_border);
+            static_cast<Style&>(*wrapper).apply_style(skin->wrapper);
+            selectvalue_element.apply_style(skin->value);
+            // This is a temporary wrapper, not a managed frontend resource.
+            // The live Select owns font snapping and normalizes its cloned caption.
+            selectvalue_element.inherit_font_family(); selectvalue_element.inherit_line_height();
+            selectbox_element.apply_style(skin->list);
+        }
+
 
         add_style(&hover_style, hover_state);
         add_style(&focus_style, focus_state);
@@ -227,6 +243,19 @@ namespace recompui {
         // Though no styles were added to the wrapper, its needed for FocusBorder to work.
         // FocusBorder can't be added to the select directly because RmlUI doesn't allow any custom children of a select
         wrapper->add_style(&wrapper_focus_style, focus_state);
+    }
+
+    Rml::Element* Select::text_rendering_target(Rml::Element* element) {
+        // RmlUi copies the selected option into a caption that is not a frontend
+        // resource. Keep that native clone's font aligned with this select.
+        for (int i = 0; i < element->GetNumChildren(true); ++i) {
+            auto* target = element->GetChild(i);
+            if (target->GetTagName() != "selectvalue") continue;
+            while (target->GetNumChildren() == 1 && !rmlui_dynamic_cast<Rml::ElementText*>(target->GetChild(0)))
+                target = target->GetChild(0);
+            return target;
+        }
+        return nullptr;
     }
 
     void Select::process_event(const Event &e) {
@@ -283,6 +312,11 @@ namespace recompui {
             break;
         case EventType::Update: {
             Element selectvalue_element = get_element_with_tag_name(select_element_selectvalue);
+            if (theme::get_frontend_theme().select) {
+                // Bitmap glyphs retain at least one physical pixel per texel, even below their native size.
+                // The selected option's cloned label must inherit a line box large enough for those pixels.
+                set_line_height(std::max(theme::get_frontend_theme().select->minimum_line_height * get_dp_to_pixel_ratio(), get_font_line_height()), Unit::Px);
+            }
             bool is_now_open = selectvalue_element.is_pseudo_class_set("checked");
             if (is_now_open != is_open) {
                 is_open = is_now_open;
@@ -299,6 +333,18 @@ namespace recompui {
             assert(false && "Unknown event type.");
             break;
         }
+    }
+
+    bool Select::handle_navigation_event(Rml::Event &event) {
+        const auto key = static_cast<Rml::Input::KeyIdentifier>(event.GetParameter<int>("key_identifier", 0));
+        if (key == Rml::Input::KI_ESCAPE &&
+            get_element_with_tag_name(select_element_selectvalue).is_pseudo_class_set("checked")) {
+            // Cancel the open dropdown before the enclosing modal handles Close.
+            event.GetCurrentElement()->Click();
+            event.StopPropagation();
+            return true;
+        }
+        return false;
     }
 
     void Select::add_change_callback(std::function<void(SelectOption& option, int option_index)> callback) {

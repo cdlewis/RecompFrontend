@@ -54,6 +54,10 @@ namespace recompui {
         recording_edge = context.create_element<Element>(recording_parent);
         recording_svg = context.create_element<Svg>(recording_edge, "icons/RecordBorder.svg");
         apply_recording_style();
+        if (const auto& skin = theme::get_frontend_theme().binding_button) {
+            skin->apply(*this, {&hover_style,&focus_style}, bound_text_el, recording_circle);
+        }
+
         const auto &binding_style = theme::get_frontend_theme().controls.binding_button;
         apply_style(binding_style.normal);
         hover_style.apply_style(binding_style.hover);

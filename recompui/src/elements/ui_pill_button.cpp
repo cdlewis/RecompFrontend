@@ -1,6 +1,7 @@
 #include "ui_pill_button.h"
 #include "ui_label.h"
 #include "ui_pseudo_border.h"
+#include "ui_frontend_theme.h"
 
 #include <cassert>
 
@@ -92,14 +93,23 @@ namespace recompui {
             svg->set_image_color(theme::color::TextDim);
         }
 
+        Element* caption = nullptr;
         if (has_text) {
             auto label = context.create_element<Label>(this, text, LabelStyle::Normal);
+            caption = label;
             if (has_svg) {
                 label->set_margin_left(8.0f);
             }
         }
 
         apply_button_style(style);
+        if (const auto& skin = theme::get_frontend_theme().pill_button) {
+            skin->apply(*this, {&hover_style, &focus_style, nullptr, &disabled_style, &hover_disabled_style}, caption, svg, focus_border);
+            if (svg && skin->icon_interaction) {
+                const auto& a = *skin->icon_interaction;
+                svg->set_interaction_flash(a.from, a.to, this, false, a.period_seconds);
+            }
+        }
     }
 
     void PillButton::process_event(const Event &e) {

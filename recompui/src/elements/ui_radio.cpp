@@ -1,16 +1,18 @@
 #include "overloaded.h"
 #include "ui_radio.h"
+#include "ui_frontend_theme.h"
 #include "ui_utils.h"
 
 namespace recompui {
 
     // RadioOption
 
-    RadioOption::RadioOption(ResourceId rid, Element *parent, std::string_view name, uint32_t index) : Element(rid, parent, Events(EventType::MouseButton, EventType::Click, EventType::Focus, EventType::Hover, EventType::Enable, EventType::Update), "label", true) {
+    RadioOption::RadioOption(ResourceId rid, Element *parent, std::string_view name, uint32_t index) : Element(rid, parent, Events(EventType::MouseButton, EventType::Click, EventType::Focus, EventType::Hover, EventType::Enable, EventType::Update), "label", false) {
         this->index = index;
 
         enable_focus();
-        set_text(name);
+        text_label = get_current_context().create_element<Label>(this, std::string(name), theme::Typography::LabelSM);
+        text_label->inherit_typography();
         set_cursor(Cursor::Pointer);
         set_typography(theme::Typography::LabelSM);
         set_border_color(theme::color::Text, 0);
@@ -21,6 +23,7 @@ namespace recompui {
         set_text_transform(TextTransform::Uppercase);
         set_height_auto();
         set_opacity(1.0f);
+
         hover_style.set_color(theme::color::TextActive);
         checked_style.set_color(theme::color::TextInactive);
         checked_style.set_border_color(theme::color::TextInactive);
@@ -29,10 +32,19 @@ namespace recompui {
         disabled_style.set_opacity(0.5f);
         disabled_style.set_cursor(Cursor::None);
 
+
         add_style(&hover_style, { hover_state });
         add_style(&checked_style, { checked_state });
         add_style(&pulsing_style, { focus_state });
         add_style(&disabled_style, { disabled_state });
+        if (const auto& skin = theme::get_frontend_theme().choice) {
+            skin->control.apply(*this, {&hover_style, &pulsing_style, &checked_style, &disabled_style}, text_label);
+            text_label->inherit_font_family();
+        }
+    }
+
+    void RadioOption::set_text(std::string_view text) {
+        text_label->set_text(text);
     }
 
     void RadioOption::set_pressed_callback(std::function<void(uint32_t)> callback) {
@@ -82,7 +94,8 @@ namespace recompui {
             }
             break;
         case EventType::Update:
-            if (is_style_enabled(focus_state)) {
+
+            if (!theme::get_frontend_theme().choice && is_style_enabled(focus_state)) {
                 pulsing_style.set_color(recompui::get_pulse_color(750));
                 apply_styles();
                 queue_update();
@@ -128,6 +141,12 @@ namespace recompui {
 
     Radio::Radio(ResourceId rid, Element *parent) : Container(rid, parent, FlexDirection::Row, JustifyContent::FlexStart, Events(EventType::Focus, EventType::Update, EventType::Enable)) {
         set_gap(24.0f);
+        if (theme::get_frontend_theme().choice && theme::get_frontend_theme().choice->wrap) {
+            set_flex_wrap(FlexWrap::Wrap);
+            set_min_width(0);
+            set_flex_shrink(1);
+            set_max_width(100, Unit::Percent);
+        }
         set_align_items(AlignItems::FlexStart);
         // enable_focus();
         set_as_navigation_container(NavigationType::Horizontal);

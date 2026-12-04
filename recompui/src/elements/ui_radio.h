@@ -13,11 +13,13 @@ namespace recompui {
         std::function<void(uint32_t)> pressed_callback = nullptr;
         std::function<void(bool)> focus_callback = nullptr;
         uint32_t index = 0;
+        Label* text_label = nullptr;
     protected:
         virtual void process_event(const Event &e) override;
         std::string_view get_type_name() override { return "LabelRadioOption"; }
     public:
         RadioOption(ResourceId rid, Element *parent, std::string_view name, uint32_t index);
+        void set_text(std::string_view text) override;
         void set_pressed_callback(std::function<void(uint32_t)> callback);
         void set_focus_callback(std::function<void(bool)> callback);
         void set_selected_state(bool enable);

@@ -36,6 +36,7 @@ Tab::Tab(ResourceId rid, Element *parent, int tab_index, std::string_view text, 
     ContextId context = get_current_context();
     label = context.create_element<Label>(this, std::string{text}, theme::Typography::Header3);
 
+
     indicator = context.create_element<Element>(this, 0, "div", false);
     indicator->set_display(Display::Block);
     indicator->set_position(Position::Absolute);
@@ -44,11 +45,15 @@ Tab::Tab(ResourceId rid, Element *parent, int tab_index, std::string_view text, 
     indicator->set_left(0.0f);
     indicator->set_right(0.0f);
     indicator->set_background_color(theme::color::Transparent);
+    if (theme::get_frontend_theme().tab) indicator->set_display(Display::None);
 
     add_style(&hover_style, { hover_state });
     add_style(&checked_style, { checked_state });
     add_style(&pulsing_style, { focus_state });
     add_style(&disabled_style, { disabled_state });
+    if (const auto& skin = theme::get_frontend_theme().tab)
+        skin->apply(*this, {&hover_style, &pulsing_style, &checked_style, &disabled_style}, label);
+
 }
 
 void Tab::apply_theme(const theme::TabTheme &tab_theme) {
@@ -60,6 +65,7 @@ void Tab::apply_theme(const theme::TabTheme &tab_theme) {
     selected_indicator_color = tab_theme.indicator_color;
     indicator->set_background_color(is_selected ? selected_indicator_color : theme::get_theme_color(theme::color::Transparent));
     apply_styles();
+
 }
 
 void Tab::set_visible(bool is_visible) {
@@ -92,14 +98,16 @@ void Tab::process_event(const Event &e) {
     case EventType::Focus:
         {
             bool active = std::get<EventFocus>(e.variant).active;
+
             set_style_enabled(focus_state, active);
-            if (active) {
+            if (active && !theme::get_frontend_theme().tab) {
                 queue_update();
             }
         }
         break;
     case EventType::Update:
-        if (is_style_enabled(focus_state) && !is_mouse_active()) {
+
+        if (!theme::get_frontend_theme().tab && is_style_enabled(focus_state) && !is_mouse_active()) {
             recompui::Color pulse_color = recompui::get_pulse_color(750);
             pulsing_style.set_color(pulse_color);
             if (is_selected) {
@@ -123,6 +131,7 @@ void Tab::process_event(const Event &e) {
 
 void Tab::set_selected(bool enable) {
     is_selected = enable;
+
     set_as_primary_focus(enable);
     set_style_enabled(checked_state, enable);
     indicator->set_background_color(enable ? selected_indicator_color : theme::get_theme_color(theme::color::Transparent));

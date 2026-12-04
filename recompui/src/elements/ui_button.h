@@ -52,6 +52,8 @@ namespace recompui {
         Style* get_disabled_style() { return &disabled_style; }
         Style* get_hover_disabled_style() { return &hover_disabled_style; }
         void apply_button_style(ButtonStyle new_style);
+        void set_caption_size(float size);
+        Element* get_caption() const { return label; }
         virtual void set_text(std::string_view text) override;
     private:
         void apply_theme_style(recompui::theme::color color, bool is_basic = false);

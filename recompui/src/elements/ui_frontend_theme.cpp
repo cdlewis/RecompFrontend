@@ -1,4 +1,5 @@
 #include "ui_frontend_theme.h"
+#include "ui_element.h"
 
 namespace {
 recompui::theme::FrontendTheme make_theme_from_current_values() {
@@ -40,4 +41,28 @@ void recompui::theme::set_frontend_theme(const FrontendTheme& frontend_theme) {
 
 const recompui::theme::FrontendTheme& recompui::theme::get_frontend_theme() {
     return current_theme();
+}
+
+void recompui::theme::CaptionAppearance::apply(Element& label, Element* source) const {
+    static_cast<Style&>(label).apply_style(style);
+    label.set_font_size_snapping(snap_font_size);
+    if (!blend_highlight_family.empty())
+        label.set_text_crossfade(blend_base_family, blend_highlight_family, source);
+    if (ink_center_bias) label.center_text_ink(*ink_center_bias);
+}
+
+void recompui::theme::ControlAppearance::apply(Element& control, ControlStates states, Element* label,
+                                               Element* image, Element* focus_element, Element* source) const {
+    static_cast<Style&>(control).apply_style(normal);
+    if (states.hover) states.hover->apply_style(hover);
+    if (states.focus) states.focus->apply_style(focus);
+    if (states.selected) states.selected->apply_style(selected);
+    if (states.disabled) states.disabled->apply_style(disabled);
+    if (states.hover_disabled) states.hover_disabled->apply_style(hover_disabled);
+    if (interaction) control.set_interaction_flash(interaction->from, interaction->to, source,
+                                                  interaction->include_selected, interaction->period_seconds);
+    if (label) caption.apply(*label, &control);
+    if (image) static_cast<Style&>(*image).apply_style(icon);
+    if (focus_element) static_cast<Style&>(*focus_element).apply_style(focus_border);
+    control.apply_styles();
 }

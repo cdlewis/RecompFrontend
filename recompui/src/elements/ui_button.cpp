@@ -78,6 +78,11 @@ namespace recompui {
         hover_disabled_style.set_color(theme::color::Text, 128);
 
         apply_button_style(style);
+        if (const auto& appearance = theme::get_frontend_theme().button) {
+            const auto index = size == ButtonSize::Small ? 0 : size == ButtonSize::Medium ? 1 : 2;
+            const auto& skin = style == ButtonStyle::Basic ? appearance->basic_sizes[index] : appearance->sizes[index];
+            skin.apply(*this, {&hover_style, &focus_style, nullptr, &disabled_style, &hover_disabled_style}, label, nullptr, focus_border);
+        }
 
 #ifdef RECOMPUI_BUTTON_DEBUG
         set_debug_id(get_id() + "(" + text + ")" + get_id());
@@ -265,3 +270,8 @@ namespace recompui {
         label->set_text(text);
     }
 };
+
+void recompui::Button::set_caption_size(float size) {
+    label->set_font_size(size);
+    label->set_line_height(size + 8);
+}

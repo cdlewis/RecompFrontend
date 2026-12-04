@@ -50,6 +50,7 @@ namespace recompui {
         } style_groups;
 
         bool checked = false;
+        bool checkbox_style = false;
         ToggleSize size = ToggleSize::Default;
         ToggleColorPreset color_preset = ToggleColorPreset::Default;
 
@@ -67,6 +68,7 @@ namespace recompui {
         std::string_view get_type_name() override { return "Toggle"; }
     public:
         Toggle(ResourceId rid, Element *parent, ToggleSize size = ToggleSize::Default);
+        void use_checkbox_style();
         virtual void set_color_preset(ToggleColorPreset preset);
         void set_checked(bool checked);
         bool is_checked() const;

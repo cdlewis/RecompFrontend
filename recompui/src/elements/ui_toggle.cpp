@@ -1,4 +1,5 @@
 #include "ui_toggle.h"
+#include "ui_frontend_theme.h"
 #include "ui_pseudo_border.h"
 #include "ui_utils.h"
 
@@ -107,6 +108,7 @@ namespace recompui {
         base_styles.disabled.set_background_color(color_theme.bg, 128);
         inner_border_styles.disabled.set_border_color(color_theme.border, 128);
         floater_styles.disabled.set_background_color(color_theme.floater_disabled, 128);
+        if (checkbox_style) use_checkbox_style();
     }
 
 
@@ -200,8 +202,26 @@ namespace recompui {
                 }
             }
 
+            if (checkbox_style) use_checkbox_style();
             set_all_style_enabled(checked_state, checked);
         }
+    }
+
+    void Toggle::use_checkbox_style() {
+        const auto& appearance = theme::get_frontend_theme().toggle;
+        if (!appearance) return;
+        checkbox_style = true;
+        const auto apply_group = [](ToggleStyleGroup& group, const theme::ControlAppearance& skin) {
+            group.normal.apply_style(skin.normal); group.hover.apply_style(skin.hover);
+            group.focus.apply_style(skin.focus); group.disabled.apply_style(skin.disabled);
+        };
+        apply_group(style_groups.unchecked, appearance->unchecked);
+        apply_group(style_groups.checked, appearance->checked);
+        const auto& current = checked ? appearance->checked : appearance->unchecked;
+        current.apply(*this, {}, nullptr, nullptr, focus_border);
+        static_cast<Style&>(*floater).apply_style(appearance->floater);
+        static_cast<Style&>(*inner_border).apply_style(appearance->inner_border);
+        apply_styles();
     }
 
     float Toggle::floater_left_target() const {

@@ -62,6 +62,8 @@ namespace recompui {
 
         // Element overrides.
         virtual void process_event(const Event &e) override;
+        bool handle_navigation_event(Rml::Event &event) override;
+        Rml::Element* text_rendering_target(Rml::Element* element) override;
         std::string_view get_type_name() override { return "Select"; }
     public:
         Select(

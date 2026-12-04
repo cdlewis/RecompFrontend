@@ -2,8 +2,11 @@
 
 #include <array>
 #include <optional>
+#include <string>
 
 #include "ui_style.h"
+
+namespace recompui { class Element; }
 
 namespace recompui::theme {
 
@@ -12,6 +15,43 @@ struct InteractiveStyle {
     Style hover;
     Style focus;
     Style disabled;
+};
+
+// Independently configurable widget presentation. No preset or asset naming
+// convention is implied by these styles.
+struct ControlStates {
+    Style* hover = nullptr;
+    Style* focus = nullptr;
+    Style* selected = nullptr;
+    Style* disabled = nullptr;
+    Style* hover_disabled = nullptr;
+};
+// Repeating colour-only pulse. Non-colour properties in `from` supply the
+// active presentation; only matching colour properties are interpolated.
+struct InteractionAnimation {
+    Style from, to;
+    float period_seconds = 0.7f;
+    bool include_selected = false;
+};
+struct CaptionAppearance {
+    Style style;
+    bool snap_font_size = false;
+    std::optional<float> ink_center_bias;
+    std::string blend_base_family, blend_highlight_family;
+    void apply(Element& caption, Element* interaction_source = nullptr) const;
+};
+struct ControlAppearance {
+    Style normal, hover, focus, selected, disabled, hover_disabled;
+    CaptionAppearance caption;
+    Style icon, focus_border;
+    std::optional<InteractionAnimation> interaction;
+    std::optional<InteractionAnimation> icon_interaction;
+    void apply(Element& control, ControlStates states = {}, Element* label = nullptr,
+               Element* icon_element = nullptr, Element* focus_element = nullptr, Element* interaction_source = nullptr) const;
+};
+struct ButtonAppearance {
+    std::array<ControlAppearance, 3> sizes;
+    std::array<ControlAppearance, 3> basic_sizes;
 };
 
 struct TabTheme {
@@ -28,7 +68,40 @@ enum class TogglePreset {
     Filled,
 };
 
+struct ImageSizing {
+    float width = 1, height = 1, target_width = 1;
+};
+struct SliderAppearance {
+    ControlAppearance control;
+    Style wrapper, track, fill, handle;
+    InteractionAnimation track_animation, fill_animation;
+    ImageSizing handle_size;
+    float caption_ink_offset = 0, percent_caption_width = 0;
+    std::string caption_font;
+    float caption_size = 0;
+};
+struct ChoiceAppearance {
+    ControlAppearance control;
+    bool wrap = false;
+};
+struct SelectAppearance {
+    ControlAppearance control, option;
+    Style wrapper, value, list;
+    std::string indicator_source = "icons/Caret.svg";
+    float minimum_line_height = 0;
+};
+struct ToggleAppearance {
+    ControlAppearance unchecked, checked;
+    Style floater, inner_border;
+};
 struct FrontendTheme {
+    std::optional<ButtonAppearance> button;
+    std::optional<SliderAppearance> slider;
+    std::optional<ChoiceAppearance> choice;
+    std::optional<ControlAppearance> tab, icon_button, pill_button, binding_button, text_input;
+    std::optional<SelectAppearance> select;
+    std::optional<ToggleAppearance> toggle;
+
     std::array<Color, static_cast<std::size_t>(color::size)> colors{};
     float border_radius_sm = border::radius_sm;
     float border_radius_md = border::radius_md;

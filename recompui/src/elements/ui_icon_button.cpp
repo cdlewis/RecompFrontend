@@ -1,5 +1,6 @@
 #include "ui_icon_button.h"
 #include "ui_pseudo_border.h"
+#include "ui_frontend_theme.h"
 
 #include <cassert>
 
@@ -69,6 +70,14 @@ namespace recompui {
         svg->set_image_color(theme::color::TextDim);
 
         apply_button_style(style);
+
+        if (const auto& skin = theme::get_frontend_theme().icon_button) {
+            skin->apply(*this, {&hover_style, &focus_style, nullptr, &disabled_style, &hover_disabled_style}, nullptr, svg, focus_border);
+            if (svg && skin->icon_interaction) {
+                const auto& a = *skin->icon_interaction;
+                svg->set_interaction_flash(a.from, a.to, this, false, a.period_seconds);
+            }
+        }
 
         // transition: color 0.05s linear-in-out, background-color 0.05s linear-in-out;
     }

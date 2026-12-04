@@ -18,6 +18,7 @@ namespace recompui {
         Clickable *slider_element = nullptr;
         Clickable *bar_element = nullptr;
         Clickable *circle_element = nullptr;
+        Element *filled_element = nullptr;
         double value = 50.0;
         double min_value = 0.0;
         double max_value = 100.0;
@@ -32,11 +33,15 @@ namespace recompui {
         void circle_dragged(float x, float y, DragPhase phase);
         void update_value_from_mouse(float x);
         void update_circle_position();
+        void update_handle_geometry();
+        int handle_pixel_scale = 0;
         void update_label_text();
         void set_input_value(const ElementValue& val) override;
         ElementValue get_element_value() override { return get_value(); }
 
     protected:
+        void on_dp_ratio_changed() override;
+        bool handle_navigation_event(Rml::Event &event) override;
         virtual void process_event(const Event &e) override;
         std::string_view get_type_name() override { return "Slider"; }
 

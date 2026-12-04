@@ -1,4 +1,5 @@
 #include "ui_text_input.h"
+#include "ui_frontend_theme.h"
 
 #include <cassert>
 
@@ -44,6 +45,8 @@ namespace recompui {
         set_tab_index_auto();
         focus_style.set_border_color(theme::color::Primary);
         add_style(&focus_style, focus_state);
+        if (const auto& skin = theme::get_frontend_theme().text_input)
+            skin->apply(*this, {nullptr, &focus_style});
     }
 
     void TextInput::set_text(std::string_view text) {
