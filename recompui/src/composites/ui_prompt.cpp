@@ -50,6 +50,7 @@ void run_cancel_callback() {
 }
 
 void apply_prompt_button_style(recompui::Button *button) {
+    if (recompui::theme::get_frontend_theme().prompt.presentation) return;
     const auto &style = recompui::theme::get_frontend_theme().prompt.button;
     static_cast<recompui::Style&>(*button).apply_style(style.normal);
     button->get_hover_style()->apply_style(style.hover);
@@ -70,6 +71,20 @@ void apply_prompt_theme() {
     apply_prompt_button_style(prompt_state.confirm_button);
     apply_prompt_button_style(prompt_state.cancel_button);
 
+}
+
+void apply_prompt_layout() {
+    using namespace recompui;
+    if (const auto& skin = theme::get_frontend_theme().prompt.presentation) {
+        prompt_state.prompt_overlay->apply_style(skin->overlay);
+        prompt_state.prompt_content->apply_style(skin->panel);
+        prompt_state.prompt_controls->apply_style(skin->controls);
+        skin->header.apply(*prompt_state.prompt_header);
+        skin->message.apply(*prompt_state.prompt_label);
+        for (auto* button : {prompt_state.confirm_button, prompt_state.cancel_button})
+            skin->button.apply(*button, {button->get_hover_style(), button->get_focus_style(), nullptr,
+                button->get_disabled_style(), button->get_hover_disabled_style()}, button->get_caption());
+    }
 }
 
 // Back/Escape cancels any interactive prompt, independently of its theme.
@@ -226,7 +241,7 @@ void recompui::open_choice_prompt(
     prompt_state.cancel_button->apply_button_style(cancel_variant);
     apply_prompt_button_style(prompt_state.confirm_button);
     apply_prompt_button_style(prompt_state.cancel_button);
-    if (cancel_variant == ButtonStyle::Secondary) {
+    if (cancel_variant == ButtonStyle::Secondary && !theme::get_frontend_theme().prompt.presentation.has_value()) {
         const auto &secondary_style = theme::get_frontend_theme().prompt.secondary_button;
         if (secondary_style) {
             static_cast<Style&>(*prompt_state.cancel_button).apply_style(secondary_style->normal);
@@ -238,6 +253,8 @@ void recompui::open_choice_prompt(
         }
         prompt_state.cancel_button->apply_styles();
     }
+
+    apply_prompt_layout();
 
     prompt_state.ui_context.close();
 
@@ -275,6 +292,8 @@ void recompui::open_info_prompt(
     prompt_state.cancel_button->apply_button_style(okay_variant);
     apply_prompt_button_style(prompt_state.cancel_button);
 
+    apply_prompt_layout();
+
     prompt_state.ui_context.close();
 
     if (prev_context != ContextId::null()) {
@@ -303,6 +322,8 @@ void recompui::open_notification(
     prompt_state.cancel_button->set_display(Display::None);
     prompt_state.confirm_action = {};
     prompt_state.cancel_action = {};
+
+    apply_prompt_layout();
 
     prompt_state.ui_context.close();
 

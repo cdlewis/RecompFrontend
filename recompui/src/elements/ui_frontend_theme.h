@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -94,7 +95,21 @@ struct ToggleAppearance {
     ControlAppearance unchecked, checked;
     Style floater, inner_border;
 };
+enum class SettingsLayout { TopTabs, Sidebar };
+enum class ModAuthorsPlacement { Description, Header };
+struct SidebarAppearance {
+    Style frame, header, body, tabs, navigation, actions, overlay;
+    float navigation_top_inset = 0;
+};
+
+struct PromptAppearance {
+    Style overlay, panel, controls;
+    CaptionAppearance header, message;
+    ControlAppearance button;
+};
+
 struct FrontendTheme {
+    SettingsLayout settings_layout = SettingsLayout::TopTabs;
     std::optional<ButtonAppearance> button;
     std::optional<SliderAppearance> slider;
     std::optional<ChoiceAppearance> choice;
@@ -110,13 +125,21 @@ struct FrontendTheme {
     std::optional<ButtonStylePalette> primary_button;
     std::optional<ButtonStylePalette> secondary_button;
     struct {
+        // Runs once with the modal context open, before its content is created.
+        std::function<void(Element& overlay)> build_background;
         Style overlay;
+        std::optional<ControlAppearance> window;
+        Style action_strip, action_wrapper;
+        CaptionAppearance action_caption, binding_caption, keyboard_caption, controller_caption;
+        bool clickable_close = false, close_first = false;
+        std::optional<SidebarAppearance> sidebar;
         Style frame;
         Style header;
         Style body;
         std::optional<TabTheme> tabs;
     } modal;
     struct {
+        std::optional<PromptAppearance> presentation;
         Style overlay;
         Style content;
         Style controls;

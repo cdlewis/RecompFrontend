@@ -2,40 +2,31 @@
 #include "ui_element.h"
 #include "ui_document.h"
 #include "ui_svg.h"
+#include <algorithm>
 #include "ui_frontend_theme.h"
 #include "recompinput/recompinput.h"
 #include "recompinput/profiles.h"
+#include <cmath>
 
 namespace recompui {
 
 class ModalOverlay : public Element {
 protected:
-    Modal *parent_modal;
-
-    void process_event(const Event &e) override {
-        if (e.type != EventType::Click) {
-            return;
-        }
-
-        // parent_modal->close();
-    }
     std::string_view get_type_name() override { return "ModalOverlay"; }
 public:
-    ModalOverlay(ResourceId rid, Modal *parent) : Element(rid, parent, Events(EventType::Click, EventType::Hover, EventType::Enable, EventType::Focus), "div", false) {
-        this->parent_modal = parent;
-
+    ModalOverlay(ResourceId rid, Element* parent)
+        : Element(rid, parent, Events(EventType::Click, EventType::Hover, EventType::Enable, EventType::Focus)) {
         set_display(Display::Block);
         set_position(Position::Absolute);
-        set_top(0);
-        set_right(0);
-        set_bottom(0);
-        set_left(0);
+        set_inset(0);
         set_background_color(theme::color::BGOverlay);
-    }
-
-    ~ModalOverlay() {
+        if (const auto& build = theme::get_frontend_theme().modal.build_background) build(*this);
     }
 };
+
+static Element* create_modal_backdrop(Element* parent) {
+    return get_current_context().create_element<ModalOverlay>(parent);
+}
 
 constexpr float modal_page_padding = 64.0f;
 constexpr float modal_page_base_height = 1080.0f;
@@ -60,7 +51,7 @@ Modal::Modal(
     set_bottom(0);
     set_left(0);
 
-    modal_overlay = context.create_element<ModalOverlay>(this);
+    modal_overlay = create_modal_backdrop(this);
 
     Element* modal_whole_page_wrapper = context.create_element<Element>(modal_overlay);
     modal_whole_page_wrapper->set_display(Display::Flex);
@@ -193,7 +184,8 @@ void Modal::process_event(const Event &e) {
                 const bool pointer_pressed = menu_actions_wrapper && menu_actions_wrapper->is_pseudo_class_set("active");
                 if (!pointer_pressed &&
                     (current_device != last_input_device || current_profile != last_input_profile)) {
-                    // Do not destroy a pressed action between mouse down and up.
+                    // Rebuilding between mouse down/up destroys the pressed Close
+                    // button during a controller-to-mouse transition. Wait for release.
                     render_menu_actions();
                 }
             }
@@ -252,6 +244,7 @@ void Modal::render_menu_actions() {
         menu_actions_wrapper->clear_children();
     }
 
+    static_cast<Style&>(*menu_actions_wrapper).apply_style(theme::get_frontend_theme().modal.action_strip);
     auto [current_device, current_profile] = get_last_input_info();
     last_input_device = current_device;
     last_input_profile = current_profile;
@@ -260,7 +253,11 @@ void Modal::render_menu_actions() {
         return;
     }
     
-    for (auto &action : menu_action_order) {
+    // Keep Close in the same lower-left hit area when the active input device changes.
+    const MenuAction close_first_action_order[] = {MenuAction::Toggle, MenuAction::Accept,
+        MenuAction::Back, MenuAction::TabLeft, MenuAction::TabRight, MenuAction::Apply};
+    const auto& action_order = theme::get_frontend_theme().modal.close_first ? close_first_action_order : menu_action_order;
+    for (auto action : action_order) {
         auto it = menu_action_callbacks.find(action);
         if (it == menu_action_callbacks.end()) {
             continue;
@@ -294,6 +291,21 @@ void Modal::render_menu_actions() {
             continue;
         }
 
+        if (theme::get_frontend_theme().modal.clickable_close && action == MenuAction::Toggle) {
+            // One mouse-close action with its live binding, rather than a second Close hint.
+            auto* close = context.create_element<Button>(menu_actions_wrapper, "Close:", ButtonStyle::Basic, ButtonSize::Large);
+            close->set_gap(8);
+            close->add_pressed_callback(action_info.callback);
+            for (const auto& input : bound_inputs) {
+                bool keyboard = input.input_type == recompinput::InputType::Keyboard;
+                std::string text = keyboard ? SDL_GetScancodeName(static_cast<SDL_Scancode>(input.input_id)) : input.to_string();
+                if (text == "Escape") text = "ESC";
+                auto* binding = context.create_element<Label>(close, text, theme::Typography::LabelSM);
+                const auto& appearance = theme::get_frontend_theme().modal;
+                (keyboard ? appearance.keyboard_caption : appearance.controller_caption).apply(*binding);
+            }
+            continue;
+        }
         auto action_wrapper = context.create_element<Element>(menu_actions_wrapper, 0, "span", false);
         action_wrapper->set_display(Display::Flex);
         action_wrapper->set_flex_direction(FlexDirection::Row);
@@ -302,11 +314,15 @@ void Modal::render_menu_actions() {
         action_wrapper->set_color(theme::color::TextA80);
 
         auto action_label = context.create_element<Label>(action_wrapper, action_info.description + ":", theme::Typography::LabelSM);
+        const auto& appearance = theme::get_frontend_theme().modal;
+        static_cast<Style&>(*action_wrapper).apply_style(appearance.action_wrapper);
+        appearance.action_caption.apply(*action_label);
         for (const auto &bound_input : bound_inputs) {
             auto binding_label = context.create_element<Label>(action_wrapper, bound_input.to_string(), theme::Typography::LabelSM);
             binding_label->set_font_family("promptfont");
             binding_label->set_font_style(FontStyle::Normal);;
             binding_label->set_font_weight(400);;
+            theme::get_frontend_theme().modal.binding_caption.apply(*binding_label);
         }
     }
 }
@@ -319,6 +335,11 @@ Modal *Modal::create_modal(ModalType modal_type) {
     ContextId new_context = recompui::create_context();
     new_context.open();
     Modal *modal = new_context.create_element<Modal>(new_context.get_root_element(), new_context, modal_type);
+    if (const auto& skin = theme::get_frontend_theme().modal.window) {
+        skin->apply(*modal->modal_element);
+        modal->modal_element->set_class("settings-frame");
+        modal->body->set_min_height(0);
+    }
     new_context.close();
     return modal;
 }
@@ -346,6 +367,14 @@ TabbedModal::TabbedModal(
 void TabbedModal::process_event(const Event &e) {
     switch (e.type) {
         case EventType::Update: {
+            if (const auto& sidebar = theme::get_frontend_theme().modal.sidebar) {
+                // The frame's first white texel is one native pixel below its
+                // dark outer row. Align the visible navigation edge with it,
+                // including fractional display scales.
+                const float top = std::round(body->get_absolute_top()) +
+                    std::round(sidebar->navigation_top_inset * body->get_dp_to_pixel_ratio());
+                header->set_padding_top(top - header->get_absolute_top(), Unit::Px);
+            }
             if (previous_tab_index != current_tab_index) {
                 body->clear_children();
                 if (current_tab_index >= 0 && current_tab_index < tab_contexts.size()) {
@@ -420,6 +449,25 @@ void TabbedModal::initialize_tab(TabContext &tab_context) {
         tabs->set_change_tab_callback([this](int tab_index) {
             this->on_tab_change(tab_index);
         });
+    }
+    if (theme::get_frontend_theme().settings_layout == theme::SettingsLayout::Sidebar) {
+        modal_element->set_as_navigation_container(NavigationType::Horizontal);
+        header->set_as_navigation_container(NavigationType::Vertical);
+        header->set_navigation_exit(NavDirection::Right);
+        body->set_as_navigation_container(NavigationType::Auto);
+        body->set_navigation_exit(NavDirection::Left);
+        header->get_left()->set_as_navigation_container(NavigationType::Vertical);
+        tabs->set_as_navigation_container(NavigationType::Vertical);
+    }
+    if (const auto& sidebar = theme::get_frontend_theme().modal.sidebar) {
+        static_cast<Style&>(*modal_overlay).apply_style(sidebar->overlay);
+        static_cast<Style&>(*modal_element).apply_style(sidebar->frame);
+        static_cast<Style&>(*header).apply_style(sidebar->header);
+        static_cast<Style&>(*body).apply_style(sidebar->body);
+        static_cast<Style&>(*tabs).apply_style(sidebar->tabs);
+        static_cast<Style&>(*header->get_left()).apply_style(sidebar->navigation);
+        static_cast<Style&>(*header->get_right()).apply_style(sidebar->actions);
+        modal_element->set_class("settings-frame");
     }
     tabs->add_tab(tab_context.name);
     if (const auto &tab_theme = theme::get_frontend_theme().modal.tabs) {
