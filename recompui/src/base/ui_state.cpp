@@ -43,7 +43,7 @@ void recompui::open_quit_game_prompt() {
     }
 
     recompui::open_choice_prompt(
-        "Are you sure you want to quit?",
+        "Are you sure?",
         "Any progress since your last save will be lost.",
         "Quit",
         "Cancel",

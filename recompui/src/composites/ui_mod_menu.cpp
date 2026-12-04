@@ -91,6 +91,14 @@ ModEntryView::ModEntryView(ResourceId rid, Element *parent) : Element(rid, paren
         } // body_container
     } // this
 
+    if (const auto& skin = theme::get_frontend_theme().mods.entry) {
+        skin->apply(*this, {&hover_style, &pulsing_style, &checked_style}, name_label, nullptr, nullptr, parent);
+        name_label->inherit_font_family();
+        const auto& appearance = theme::get_frontend_theme().mods;
+        static_cast<Style&>(*thumbnail_image).apply_style(appearance.entry_thumbnail);
+        static_cast<Style&>(*body_container).apply_style(appearance.entry_body);
+        appearance.entry_description.apply(*description_label);
+    }
     add_style(&checked_style, checked_state);
     add_style(&hover_style, hover_state);
     add_style(&checked_hover_style, { checked_state, hover_state });
@@ -686,6 +694,7 @@ ModMenu::ModMenu(ResourceId rid, Element *parent) : Element(rid, parent) {
             list_container->set_as_primary_focus(true);
             list_container->set_display(Display::Block);
             list_container->set_flex_basis(100.0f);
+            list_container->apply_style(theme::get_frontend_theme().mods.list);
             list_container->set_align_items(AlignItems::Center);
             list_container->set_height(100.0f, Unit::Percent);
             list_container->set_background_color(theme::color::BGShadow);

@@ -1,4 +1,6 @@
 #include "ui_config_page_options_menu.h"
+#include "elements/ui_frontend_theme.h"
+#include "recompui/config.h"
 
 
 namespace recompui {
@@ -21,6 +23,11 @@ ConfigPageOptionsMenu::ConfigPageOptionsMenu(
     description_container->set_line_height(28.0f);
     description_container->set_padding(8.0f);
     set_description_text("");
+    const auto& appearance = theme::get_options_appearance(config->id);
+    body->get_left()->apply_style(appearance.content);
+    body->get_right()->apply_style(appearance.help_pane);
+    if (appearance.descriptions != theme::OptionsAppearance::Descriptions::SidePane)
+        body->get_right()->set_display(Display::None);
 
     if (config->requires_confirmation) {
         add_footer();
@@ -170,6 +177,7 @@ void ConfigPageOptionsMenu::render_config_options() {
         body_left_scroll->set_min_height(100.0f, Unit::Percent);
         body_left_scroll->set_max_height(100.0f, Unit::Percent);
         body_left_scroll->set_padding(16.0f);
+        body_left_scroll->apply_style(theme::get_options_appearance(config->id).scroll);
         body_left_scroll->set_overflow_y(Overflow::Auto);
         body_left_scroll->set_as_navigation_container(NavigationType::Vertical);
 
@@ -235,6 +243,13 @@ void ConfigPageOptionsMenu::render_config_options() {
             };
             element->update_disabled();
             element->update_hidden();
+            const auto& appearance = theme::get_options_appearance(config->id);
+            if (appearance.descriptions == theme::OptionsAppearance::Descriptions::Inline && !config_option.description.empty()) {
+                auto* help = context.create_element<Label>(element, "", theme::Typography::Body);
+                if (is_internal) help->set_text_unsafe(config_option.description);
+                else help->set_text(config_option.description);
+                appearance.help.apply(*help);
+            }
             config_option_elements.push_back(element);
         }
     }

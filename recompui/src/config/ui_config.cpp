@@ -5,6 +5,7 @@
 #include "recompinput/profiles.h"
 #include "util/file.h"
 #include "librecomp/game.hpp"
+#include "elements/ui_frontend_theme.h"
 #include <atomic>
 
 static std::vector<std::pair<std::string, recomp::config::Config>> configs;
@@ -23,6 +24,7 @@ static bool config_init_requested = false;
 
 namespace recompui {
     static recompui::TabbedModal *config_modal = nullptr;
+    static recompui::Tab *quit_game_action = nullptr;
 
     recomp::config::Config &config::get_config(const std::string &id) {
         for (auto &[config_id, config] : configs) {
@@ -167,18 +169,27 @@ namespace recompui {
         }
         config_modal->set_selected_tab(0);
         auto header_right = config_modal->get_header()->get_right();
-        auto quit_button = config_modal->modal_root_context.create_element<IconButton>(header_right, "icons/Quit.svg", ButtonStyle::Basic);
-        quit_button->add_pressed_callback([]() {
+        auto quit_action = []() {
             if (ultramodern::is_game_started()) {
                 recompui::open_quit_game_prompt();
             } else {
                 ultramodern::quit();
             }
-        });
-        auto close_button = config_modal->modal_root_context.create_element<IconButton>(header_right, "icons/X.svg", ButtonStyle::Basic);
-        close_button->add_pressed_callback([]() {
-            config::close();
-        });
+        };
+        if ((theme::get_frontend_theme().settings_layout == theme::SettingsLayout::Sidebar)) {
+            // An action in the menu, not a settings tab or a floating footer button.
+            auto* navigation = config_modal->get_header()->get_left();
+            navigation->set_gap(8);
+            quit_game_action = config_modal->modal_root_context.create_element<Tab>(
+                navigation, -1, "Quit Game", [quit_action](int) { quit_action(); });
+            quit_game_action->set_display(ultramodern::is_game_started() ? Display::Flex : Display::None);
+            header_right->set_display(Display::None);
+        } else {
+            auto quit_icon = config_modal->modal_root_context.create_element<IconButton>(header_right, "icons/Quit.svg", ButtonStyle::Basic);
+            quit_icon->add_pressed_callback(quit_action);
+            auto close_icon = config_modal->modal_root_context.create_element<IconButton>(header_right, "icons/X.svg", ButtonStyle::Basic);
+            close_icon->add_pressed_callback([]() { config::close(); });
+        }
 
         if (modal_on_close_callback) {
             config_modal->set_on_close_callback(modal_on_close_callback);
@@ -218,6 +229,9 @@ namespace recompui {
             throw std::runtime_error("Config modal has not been initialized.");
         }
 
+        if (quit_game_action) {
+            quit_game_action->set_display(ultramodern::is_game_started() ? Display::Flex : Display::None);
+        }
         config_modal->open();
     }
 

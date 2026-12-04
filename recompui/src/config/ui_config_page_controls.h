@@ -1,6 +1,7 @@
 #pragma once
 
 #include "elements/ui_config_page.h"
+#include "elements/ui_frontend_theme.h"
 #include "recompinput/recompinput.h"
 #include "recompinput/input_binding.h"
 #include "elements/ui_button.h"
@@ -86,6 +87,7 @@ public:
             section_label->set_margin_left(GameInputRow::left_padding);
             section_label->set_margin_bottom(8.0f);
             section_label->set_color(theme::color::PrimaryL);
+            theme::get_frontend_theme().controls.editing_label.apply(*section_label);
         }
     }
 };

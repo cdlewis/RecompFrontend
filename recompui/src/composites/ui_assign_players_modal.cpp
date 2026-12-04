@@ -2,13 +2,14 @@
 #include "elements/ui_label.h"
 #include "elements/ui_container.h"
 #include "elements/ui_frontend_theme.h"
+#include "elements/ui_modal.h"
 #include "recompui.h"
 
 namespace recompui {
 
 static constexpr float assignment_fade_duration = 0.18f;
 
-recompui::ContextId assign_players_modal_context;
+recompui::ContextId assign_players_modal_context = recompui::ContextId::null();
 AssignPlayersModal* assign_players_modal_instance = nullptr;
 
 namespace localstyles {
@@ -47,6 +48,7 @@ AssignPlayersModal::AssignPlayersModal(ResourceId rid, Document* parent)
 
     Element* modal_overlay = context.create_element<Element>(this);
     modal_overlay->apply_style(assignment_theme.page);
+
     modal_overlay->set_position(Position::Absolute);
     modal_overlay->set_top(0);
     modal_overlay->set_right(0);
@@ -149,6 +151,13 @@ AssignPlayersModal::AssignPlayersModal(ResourceId rid, Document* parent)
     });
     set_button_side_styles(right);
 
+    modal_whole_page_wrapper->apply_style(assignment_theme.wrapper);
+    header->apply_style(assignment_theme.header);
+    assignment_theme.title_caption.apply(*heading);
+    assignment_theme.description_caption.apply(*description_label);
+    footer->apply_style(assignment_theme.footer);
+    right->apply_style(assignment_theme.actions);
+
     auto apply_button_theme = [&assignment_theme](Button* button) {
         button->apply_style(assignment_theme.button.normal);
         button->get_hover_style()->apply_style(assignment_theme.button.hover);
@@ -166,6 +175,8 @@ AssignPlayersModal::AssignPlayersModal(ResourceId rid, Document* parent)
     confirm_button->get_hover_style()->set_border_color(Color{ 255, 255, 255, 255 });
     confirm_button->get_focus_style()->apply_style(*confirm_button->get_hover_style());
     confirm_button->apply_styles();
+    theme::apply_assignment_action(*retry_button);
+    theme::apply_assignment_action(*confirm_button);
 }
 
 AssignPlayersModal::~AssignPlayersModal() {
@@ -285,6 +296,8 @@ void AssignPlayersModal::create_player_elements() {
         player_elements_wrapper->set_border_color(theme::color::Transparent);
     }
 
+    player_elements_wrapper->apply_style(theme::get_frontend_theme().in_game_player_assignment.players);
+
     for (int i = 0; i < max_players; i++) {
         if (i % 4 == 0) {
             row_wrapper = context.create_element<Element>(player_elements_wrapper, 0, "div", false);
@@ -323,21 +336,23 @@ void AssignPlayersModal::create_player_elements() {
 }
 
 void AssignPlayersModal::open() {
-    if (assign_players_modal_instance == nullptr) {
-        return;
-    }
+    if (assign_players_modal_context == ContextId::null()) return;
 
     ContextId prev_context = try_close_current_context();
+    if (assign_players_modal_instance == nullptr) {
+        // Defer construction until the ROM fonts and shared theme frames are
+        // registered. This dialog can be initialized before a ROM is selected.
+        assign_players_modal_context.open();
+        assign_players_modal_context.create_element<AssignPlayersModal>(assign_players_modal_context.get_root_element());
+        assign_players_modal_context.close();
+    }
     if (!recompui::is_context_shown(assign_players_modal_context)) {
         recompui::show_context(assign_players_modal_context, "");
     }
 
     assign_players_modal_context.open();
-    size_t player_count = recompinput::players::get_assignment_max_number_of_players();
     assign_players_modal_instance->description_label->set_text(
-        "You selected a " + std::to_string(player_count) +
-        "-player game, so each player needs an input device. Starting with Player 1, press any key on the "
-        "keyboard or any button on that player's controller.");
+        "Press a key or controller button for each player, in order.");
     assign_players_modal_instance->is_open = true;
     assign_players_modal_instance->is_closing = false;
     assign_players_modal_instance->is_fading_to_game = false;
@@ -389,7 +404,8 @@ void AssignPlayersModal::close(bool animate) {
     assign_players_modal_instance->modal_surface->animate_property(
         Rml::PropertyId::Opacity, Rml::Property(0.0f, Rml::Unit::NUMBER), assignment_fade_duration,
         Rml::Tween{ Rml::Tween::Quadratic, Rml::Tween::In });
-    assign_players_modal_instance->queue_update();
+    // The open modal already schedules its next update. Game-driven cancellation
+    // can call close without a UI context, so do not enqueue redundant work here.
 }
 
 bool AssignPlayersModal::is_open_now() {
@@ -398,9 +414,7 @@ bool AssignPlayersModal::is_open_now() {
 
 void AssignPlayersModal::init() {
     assign_players_modal_context = recompui::create_context();
-    assign_players_modal_context.open();
-    assign_players_modal_context.create_element<AssignPlayersModal>(assign_players_modal_context.get_root_element());
-    assign_players_modal_context.close();
+    // Construct on first open, after ROM-backed styling becomes available.
 }
 
 } // namespace recompui

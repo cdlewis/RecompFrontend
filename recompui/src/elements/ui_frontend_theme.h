@@ -4,12 +4,17 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 #include "ui_style.h"
 
-namespace recompui { class Element; }
+namespace recompui { class Element; class Button; }
 
 namespace recompui::theme {
+
+void apply_assignment_action(Button& button);
 
 struct InteractiveStyle {
     Style normal;
@@ -69,6 +74,26 @@ enum class TogglePreset {
     Filled,
 };
 
+enum class SettingsLayout { TopTabs, Sidebar };
+enum class ModAuthorsPlacement { Description, Header };
+struct SidebarAppearance {
+    Style frame, header, body, tabs, navigation, actions, overlay;
+    float navigation_top_inset = 0;
+};
+
+// Configure typography separately for each caption role.
+struct OptionsAppearance {
+    enum class Descriptions { SidePane, Inline, Hidden };
+    Descriptions descriptions = Descriptions::SidePane;
+    TogglePreset toggle = TogglePreset::Default;
+    Style row, choice_label, string_label, enum_wrapper, radio, slider, scroll, content, help_pane;
+    CaptionAppearance label, enum_details, help;
+};
+const OptionsAppearance& get_options_appearance(std::string_view config_id);
+struct PlayerCardAppearance {
+    Style container, card, icon, profile_label, assignment_card, assignment_badge;
+    std::array<CaptionAppearance, 4> title;
+};
 struct ImageSizing {
     float width = 1, height = 1, target_width = 1;
 };
@@ -95,11 +120,11 @@ struct ToggleAppearance {
     ControlAppearance unchecked, checked;
     Style floater, inner_border;
 };
-enum class SettingsLayout { TopTabs, Sidebar };
-enum class ModAuthorsPlacement { Description, Header };
-struct SidebarAppearance {
-    Style frame, header, body, tabs, navigation, actions, overlay;
-    float navigation_top_inset = 0;
+struct SpriteAnimation {
+    std::vector<std::string> decorators;
+    float frame_seconds = 1;
+    ImageSizing size;
+    bool valid() const;
 };
 
 struct PromptAppearance {
@@ -110,12 +135,18 @@ struct PromptAppearance {
 
 struct FrontendTheme {
     SettingsLayout settings_layout = SettingsLayout::TopTabs;
+    OptionsAppearance options;
+    std::unordered_map<std::string, OptionsAppearance> option_pages;
+    PlayerCardAppearance player_card;
     std::optional<ButtonAppearance> button;
     std::optional<SliderAppearance> slider;
     std::optional<ChoiceAppearance> choice;
     std::optional<ControlAppearance> tab, icon_button, pill_button, binding_button, text_input;
     std::optional<SelectAppearance> select;
     std::optional<ToggleAppearance> toggle;
+    std::optional<SpriteAnimation> assignment_indicator;
+    std::string keyboard_icon = "icons/Keyboard.svg", controller_icon = "icons/Cont.svg";
+    std::optional<ControlAppearance> assignment_action;
 
     std::array<Color, static_cast<std::size_t>(color::size)> colors{};
     float border_radius_sm = border::radius_sm;
@@ -147,6 +178,9 @@ struct FrontendTheme {
         std::optional<InteractiveStyle> secondary_button;
     } prompt;
     struct {
+        Style input_row, input_row_active, players, grid, actions, mappings, mapping_help;
+        CaptionAppearance input_label, editing_label, description, mapping_description;
+        ControlAppearance reassign_button;
         InteractiveStyle binding_button;
         TogglePreset input_device_toggle = TogglePreset::Default;
     } controls;
@@ -155,6 +189,8 @@ struct FrontendTheme {
         Style content;
         Style heading;
         Style description;
+        CaptionAppearance title_caption, description_caption;
+        Style wrapper, header, players, footer, actions;
         Color card_border = get_theme_color(color::BorderSoft);
         Color card_label = get_theme_color(color::TextDim);
         Color card_waiting = get_theme_color(color::TextDim);
@@ -164,7 +200,12 @@ struct FrontendTheme {
         InteractiveStyle button;
     } in_game_player_assignment;
     struct {
-        Style details;
+        ModAuthorsPlacement authors_placement = ModAuthorsPlacement::Description;
+        std::optional<ControlAppearance> entry;
+        Style entry_thumbnail, entry_body;
+        CaptionAppearance entry_description;
+        Style details, list, header, header_details, thumbnail;
+        CaptionAppearance title, version, authors, description;
         TogglePreset enable_toggle = TogglePreset::Default;
     } mods;
 };

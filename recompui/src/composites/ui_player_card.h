@@ -26,6 +26,7 @@ class PlayerCard : public Element {
     bool is_open = false;
     Element* card = nullptr;
     Svg* icon = nullptr;
+    Element* press_prompt = nullptr;
     Select* profile_select = nullptr;
     PillButton* multiplayer_pill = nullptr;
     Button* edit_profile_button = nullptr;

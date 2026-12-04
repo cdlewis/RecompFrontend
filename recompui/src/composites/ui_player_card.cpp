@@ -6,6 +6,7 @@
 #include "ultramodern/ultramodern.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace recompui {
 
@@ -15,13 +16,11 @@ PlayerCard::PlayerCard(ResourceId rid, Element* parent, int player_index, bool i
       is_assignment_card(is_assignment_card), visual_style(visual_style) {
     const bool use_large_assignment_card =
         is_assignment_card && visual_style == PlayerCardVisualStyle::InGameAssignment;
-    const float size = use_large_assignment_card
-                           ? in_game_assignment_card_size
-                           : (is_assignment_card ? assign_player_card_size : static_player_card_size);
-    const float icon_size = use_large_assignment_card
-                                ? in_game_assignment_card_icon_size
-                                : (is_assignment_card ? assign_player_card_icon_size : static_player_card_icon_size);
-
+    const float size = use_large_assignment_card ? in_game_assignment_card_size
+        : (is_assignment_card ? assign_player_card_size : static_player_card_size);
+    const float icon_size = use_large_assignment_card ? in_game_assignment_card_icon_size
+        : (is_assignment_card ? assign_player_card_icon_size : static_player_card_icon_size);
+    const auto& appearance = theme::get_frontend_theme().player_card;
     recompui::ContextId context = get_current_context();
 
     set_display(Display::Flex);
@@ -34,11 +33,13 @@ PlayerCard::PlayerCard(ResourceId rid, Element* parent, int player_index, bool i
 
     if (!is_assignment_card) {
         set_as_navigation_container(NavigationType::GridCol);
-        set_padding_top(64.0f);
-        set_padding_bottom(64.0f);
-        auto player_label =
-            context.create_element<Label>(this, "Player " + std::to_string(player_index + 1), LabelStyle::Small);
+        set_padding_top(64);
+        set_padding_bottom(64);
     }
+    apply_style(appearance.container);
+    auto* player_label = context.create_element<Label>(this, "Player " + std::to_string(player_index + 1), LabelStyle::Small);
+    if (is_assignment_card) player_label->set_display(Display::None);
+    appearance.title[static_cast<unsigned>(player_index) % appearance.title.size()].apply(*player_label);
 
     card = context.create_element<Element>(this, 0, "div", false);
     card->set_display(Display::Flex);
@@ -54,35 +55,40 @@ PlayerCard::PlayerCard(ResourceId rid, Element* parent, int player_index, bool i
     card->set_background_color(theme::color::Transparent);
 
     if (is_assignment_card) {
-        assignment_player_label =
-            context.create_element<Label>(card, "P" + std::to_string(player_index + 1), LabelStyle::Annotation);
+        assignment_player_label = context.create_element<Label>(card, "P" + std::to_string(player_index + 1), LabelStyle::Annotation);
         assignment_player_label->set_position(Position::Absolute);
-        assignment_player_label->set_top(8.0f);
-        assignment_player_label->set_left(8.0f);
+        assignment_player_label->set_top(8);
+        assignment_player_label->set_left(8);
         assignment_player_label->set_color(theme::color::TextDim);
-    }
-
-    if (visual_style == PlayerCardVisualStyle::InGameAssignment) {
-        const auto& assignment_theme = theme::get_frontend_theme().in_game_player_assignment;
-        card->set_border_color(assignment_theme.card_border);
-        if (assignment_player_label != nullptr) {
-            assignment_player_label->set_color(assignment_theme.card_label);
-            assignment_player_label->set_font_size(30.0f);
+        if (visual_style == PlayerCardVisualStyle::InGameAssignment) {
+            const auto& assignment = theme::get_frontend_theme().in_game_player_assignment;
+            card->set_border_color(assignment.card_border);
+            assignment_player_label->set_color(assignment.card_label);
+            assignment_player_label->set_font_size(30);
         }
+        assignment_player_label->apply_style(appearance.assignment_badge);
     }
+    card->apply_style(appearance.card);
+    if (is_assignment_card) card->apply_style(appearance.assignment_card);
 
     icon = context.create_element<Svg>(card, "icons/RecordBorder.svg");
     icon->set_width(icon_size, Unit::Dp);
     icon->set_height(icon_size, Unit::Dp);
     icon->set_color(theme::color::TextDim);
     icon->set_display(Display::None);
+    icon->apply_style(appearance.icon);
+    if (theme::get_frontend_theme().assignment_indicator) {
+        press_prompt = context.create_element<Element>(card);
+        press_prompt->set_display(Display::None);
+        press_prompt->set_pointer_events(PointerEvents::None);
+    }
 
     if (!is_assignment_card) {
         update_player_card_icon();
 
         auto profile_label = context.create_element<Label>(this, "Profile", LabelStyle::Small);
-
         profile_label->set_margin_top(8.0f);
+        profile_label->apply_style(appearance.profile_label);
 
         recompinput::InputDevice assigned_device =
             recompinput::profiles::get_assigned_input_device_for_player(player_index);
@@ -101,7 +107,17 @@ PlayerCard::PlayerCard(ResourceId rid, Element* parent, int player_index, bool i
             std::string value = std::to_string(profile_index);
             if (std::none_of(options.begin(), options.end(),
                              [&value](const SelectOption& option) { return option.value == value; })) {
-                options.emplace_back(recompinput::profiles::get_input_profile_name(profile_index), value);
+                auto name = recompinput::profiles::get_input_profile_name(profile_index);
+                if (!recompinput::profiles::is_input_profile_custom(profile_index)) {
+                    // Abbreviate the displayed built-in name; preserve stored names and keys.
+                    for (int player = 0; player < 4; ++player) {
+                        if (recompinput::profiles::get_input_profile_key(profile_index) == recompinput::profiles::get_mp_keyboard_profile_key(player)) {
+                            name = "Keyboard (P" + std::to_string(player + 1) + ")";
+                            break;
+                        }
+                    }
+                }
+                options.emplace_back(name, value);
             }
         };
 
@@ -247,17 +263,21 @@ void PlayerCard::update_player_card_icon() {
         }
     }
 
+    if (press_prompt) {
+        const bool waiting = cur_icon == PlayerCardIcon::Waiting || cur_icon == PlayerCardIcon::Recording;
+        press_prompt->set_display(waiting ? Display::Block : Display::None);
+    }
     switch (cur_icon) {
         case PlayerCardIcon::None:
             icon->set_display(Display::None);
             break;
         case PlayerCardIcon::Keyboard:
             icon->set_display(Display::Block);
-            icon->set_src("icons/Keyboard.svg");
+            icon->set_src(theme::get_frontend_theme().keyboard_icon);
             break;
         case PlayerCardIcon::Controller:
             icon->set_display(Display::Block);
-            icon->set_src("icons/Cont.svg");
+            icon->set_src(theme::get_frontend_theme().controller_icon);
             break;
         case PlayerCardIcon::Waiting:
             icon->set_display(Display::Block);
@@ -290,7 +310,20 @@ void PlayerCard::update_assignment_player_card() {
 
     update_player_card_icon();
 
-    if (cur_icon == PlayerCardIcon::Recording) {
+    if (press_prompt && (cur_icon == PlayerCardIcon::Recording || cur_icon == PlayerCardIcon::Waiting)) {
+        icon->set_display(Display::None);
+        const auto& animation = *theme::get_frontend_theme().assignment_indicator;
+        const double seconds = std::chrono::duration<double>(ultramodern::time_since_start()).count();
+        const size_t frame = cur_icon == PlayerCardIcon::Recording
+            ? size_t(seconds / animation.frame_seconds) % animation.decorators.size() : 0;
+        const auto& size = animation.size;
+        const int scale = std::max(1, int(std::lround(size.target_width * get_dp_to_pixel_ratio() / size.width)));
+        press_prompt->set_width(size.width * scale, Unit::Px);
+        press_prompt->set_height(size.height * scale, Unit::Px);
+        press_prompt->set_decorator(animation.decorators[frame]);
+    }
+
+    if (cur_icon == PlayerCardIcon::Recording && !press_prompt) {
         auto millis_since_start =
             std::chrono::duration_cast<std::chrono::milliseconds>(ultramodern::time_since_start()).count();
         icon->set_rotation(millis_since_start * 0.001f * 360.0f / 2.0f);

@@ -1,4 +1,6 @@
 #include "ui_config_option.h"
+#include "elements/ui_frontend_theme.h"
+#include "recompui/config.h"
 
 namespace recompui {
 
@@ -44,6 +46,9 @@ ConfigOptionElement::ConfigOptionElement(
         set_padding_top(0.0f);
     }
 
+    const auto& appearance = theme::get_options_appearance(config->id);
+    apply_style(appearance.row);
+    appearance.label.apply(*name_label);
     update_hidden();
 }
 
@@ -116,9 +121,11 @@ ConfigOptionEnum::ConfigOptionEnum(
     wrapper->set_justify_content(JustifyContent::FlexStart);
     wrapper->set_width(100.0f, Unit::Percent);
     wrapper->set_gap(12.0f);
+    wrapper->apply_style(theme::get_options_appearance(config->id).enum_wrapper);
 
     // Negates the extra padding that radio tabs automatically add.
     name_label->set_margin_bottom(4.0f);
+    name_label->apply_style(theme::get_options_appearance(config->id).choice_label);
 
     radio = context.create_element<Radio>(wrapper);
     radio->set_focus_callback([this](bool active) {
@@ -135,6 +142,9 @@ ConfigOptionEnum::ConfigOptionEnum(
 
     details_label = context.create_element<Label>(wrapper, "", theme::Typography::LabelXS);
     details_label->set_color(theme::color::Primary);
+    const auto& appearance = theme::get_options_appearance(config->id);
+    radio->apply_style(appearance.radio);
+    appearance.enum_details.apply(*details_label);
 
     auto &enum_opt = config->get_option_config<recomp::config::ConfigOptionEnum>(this->option_index);
     for (uint32_t i = 0; i < enum_opt.options.size(); i++) {
@@ -201,6 +211,7 @@ ConfigOptionNumber::ConfigOptionNumber(
     slider = context.create_element<Slider>(this, num_opt.percent ? SliderType::Percent : SliderType::Double);
     slider->set_width(100.0f, Unit::Percent);
     slider->set_max_width(512.0f, Unit::Dp);
+    static_cast<Style&>(*slider).apply_style(theme::get_options_appearance(config->id).slider);
 
     slider->set_min_value(num_opt.min);
     slider->set_max_value(num_opt.max);
@@ -242,6 +253,7 @@ ConfigOptionString::ConfigOptionString(
 {
     // Negates the extra padding that text inputs automatically add.
     name_label->set_margin_bottom(4.0f);
+    name_label->apply_style(theme::get_options_appearance(config->id).string_label);
 
     ContextId context = recompui::get_current_context();
     text_input = context.create_element<TextInput>(this);
@@ -281,9 +293,11 @@ ConfigOptionBool::ConfigOptionBool(
 {
     // Negates the extra padding that text inputs automatically add.
     name_label->set_margin_bottom(4.0f);
+    name_label->apply_style(theme::get_options_appearance(config->id).choice_label);
 
     ContextId context = recompui::get_current_context();
     toggle = context.create_element<Toggle>(this, ToggleSize::Medium);
+    if (theme::get_options_appearance(config->id).toggle == theme::TogglePreset::Filled) toggle->use_checkbox_style();
 
     update_value();
     toggle->add_checked_callback([this](bool checked){

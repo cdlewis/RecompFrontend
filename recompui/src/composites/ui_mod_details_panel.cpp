@@ -54,6 +54,18 @@ ModDetailsPanel::ModDetailsPanel(ResourceId rid, Element *parent) : Element(rid,
         description_label->set_line_height(28.0f);
     }
     
+    const auto& appearance = theme::get_frontend_theme().mods;
+    apply_style(appearance.details);
+    header_container->apply_style(appearance.header);
+    header_details_container->apply_style(appearance.header_details);
+    thumbnail_image->apply_style(appearance.thumbnail);
+    if (appearance.authors_placement == theme::ModAuthorsPlacement::Header)
+        authors_label->set_parent(header_details_container);
+    appearance.title.apply(*title_label);
+    appearance.version.apply(*version_label);
+    appearance.authors.apply(*authors_label);
+    appearance.description.apply(*description_label);
+
     buttons_container = context.create_element<Container>(this, FlexDirection::Row, JustifyContent::SpaceAround);
     const Style &details_style = theme::get_frontend_theme().mods.details;
     apply_style(details_style);
@@ -72,6 +84,7 @@ ModDetailsPanel::ModDetailsPanel(ResourceId rid, Element *parent) : Element(rid,
         enable_container->set_gap(16.0f);
         {
             enable_toggle = context.create_element<Toggle>(enable_container);
+            if (theme::get_frontend_theme().mods.enable_toggle == theme::TogglePreset::Filled) enable_toggle->use_checkbox_style();
             enable_toggle->add_checked_callback([this](bool checked){ enable_toggle_checked(checked); });
 
             enable_label = context.create_element<Label>(enable_container, "", LabelStyle::Annotation);

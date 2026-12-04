@@ -57,6 +57,8 @@ GameInputRow::GameInputRow(
     set_background_color(theme::color::Transparent);
 
     active_style.set_background_color(theme::color::ElevatedSoft);
+    static_cast<Style&>(*this).apply_style(theme::get_frontend_theme().controls.input_row);
+    active_style.apply_style(theme::get_frontend_theme().controls.input_row_active);
     add_style(&active_style, active_state_style_name);
 
     recompui::ContextId context = get_current_context();
@@ -68,6 +70,7 @@ GameInputRow::GameInputRow(
     label->set_flex_shrink(1.0f);
     label->set_flex_basis(300.0f);
     label->set_height_auto();
+    theme::get_frontend_theme().controls.input_label.apply(*label);
     // TODO: whitespace nowrap impl
 
     auto bindings_container = context.create_element<Element>(this, 0, "div", false);
@@ -314,6 +317,7 @@ void ConfigPageControls::render_header() {
             } else if (header_elements.left.current_profile_name != profile_name) {
                 header_elements.left.profile_name_label->set_text(profile_name);
             }
+            theme::get_frontend_theme().controls.editing_label.apply(*header_elements.left.profile_name_label);
             header_elements.left.current_profile_name = profile_name;
             show_or_hide_if_exists(header_elements.left.profile_name_label, true);
         }
@@ -357,6 +361,8 @@ void ConfigPageControls::render_body_mappings() {
     recompui::ContextId context = get_current_context();
     body->set_as_navigation_container(NavigationType::Horizontal);
 
+    body->get_left()->apply_style(theme::get_frontend_theme().controls.mappings);
+    body->get_right()->apply_style(theme::get_frontend_theme().controls.mapping_help);
     // left side
     {
         render_control_mappings();
@@ -375,6 +381,7 @@ void ConfigPageControls::render_body_mappings() {
         description_container->set_margin_top(0.0f);
         description_container->set_margin_bottom(4.0f);
         description_container->set_text("");
+        theme::get_frontend_theme().controls.mapping_description.apply(*description_container);
     }
 }
 
@@ -404,12 +411,13 @@ void ConfigPageControls::render_body_players() {
     body_left->set_height_auto();
     body_left->set_max_height(100.0f, Unit::Percent);
     body_left->set_overflow_y(Overflow::Auto);
+    body_left->apply_style(theme::get_frontend_theme().controls.players);
 
     auto description = context.create_element<Label>(
         body_left,
         is_assigning_players
             ? "Press any button on each keyboard or controller to assign players. Confirm when all desired players are assigned."
-            : "Use the 'Re-assign Players' button to add more players or remap a player to a different device, such as a controller. Keybind configuration is available once a controller or keyboard has been assigned.",
+            : "Add or change player devices.",
         LabelStyle::Small
     );
     description->set_font_family(get_primary_font_family());
@@ -422,6 +430,7 @@ void ConfigPageControls::render_body_players() {
     description->set_height(120.0f);
     description->set_margin_top(56.0f);
     description->set_margin_bottom(4.0f);
+    theme::get_frontend_theme().controls.description.apply(*description);
 
     bool make_fakes = max_num_players > 4;
 
@@ -446,6 +455,7 @@ void ConfigPageControls::render_body_players() {
         // Remove extra margin already added as padding from player cards.
         // The player cards still need the padding for controller nav visibility.
         player_grid->set_margin_bottom(-64.0f);
+        player_grid->apply_style(theme::get_frontend_theme().controls.grid);
 
         for (int j = i; j < i + 4; j++) {
             if (!make_fakes && j >= max_num_players) {
@@ -503,10 +513,11 @@ void ConfigPageControls::render_player_assignment_actions(Element *parent) {
     action_row->set_justify_content(JustifyContent::Center);
     action_row->set_gap(12.0f);
     action_row->set_width(480.0f);
-    action_row->set_height(64.0f);
+    action_row->set_height(72.0f);
     action_row->set_margin_top(32.0f);
     action_row->set_margin_bottom(-16.0f);
     action_row->set_as_navigation_container(NavigationType::Horizontal);
+    action_row->apply_style(theme::get_frontend_theme().controls.actions);
 
     if (is_assigning_players) {
         confirm_assignment_button = context.create_element<Button>(action_row, "Confirm", ButtonStyle::Primary);
@@ -525,10 +536,13 @@ void ConfigPageControls::render_player_assignment_actions(Element *parent) {
             recompinput::playerassignment::start();
             this->force_update();
         });
+        theme::apply_assignment_action(*confirm_assignment_button);
+        theme::apply_assignment_action(*retry_assignment_button);
     } else {
         reassign_players_button = context.create_element<Button>(action_row, "Re-assign Players", ButtonStyle::Primary);
         reassign_players_button->set_debug_id("AssignPlayersButton");
         reassign_players_button->set_width(340.0f, Unit::Dp);
+        theme::get_frontend_theme().controls.reassign_button.apply(*reassign_players_button, {}, reassign_players_button->get_caption());
         reassign_players_button->add_pressed_callback([this]() {
             recompinput::playerassignment::start();
             this->force_update();
@@ -613,13 +627,14 @@ void ConfigPageControls::render_control_mappings() {
     body_left->set_height(100.0f, Unit::Percent);
     body_left->set_max_height(100.0f, Unit::Percent);
     body_left->set_overflow_y(Overflow::Auto);
+    body_left->apply_style(theme::get_frontend_theme().controls.players);
 
     {
         auto body_left_scroll = context.create_element<Element>(body_left, 0, "div", false);
         body_left_scroll->set_display(Display::Block);
         body_left_scroll->set_width(100.0f, Unit::Percent);
         body_left_scroll->set_max_height(100.0f, Unit::Percent);
-        body_left_scroll->set_overflow_y(Overflow::Scroll);
+        body_left_scroll->set_overflow_y(Overflow::Auto);
         body_left_scroll->set_as_navigation_container(NavigationType::GridCol);
         body_left_scroll->set_padding_left(8.0f);
         body_left_scroll->set_padding_right(8.0f);
