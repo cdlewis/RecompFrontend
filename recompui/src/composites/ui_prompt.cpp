@@ -69,7 +69,24 @@ void apply_prompt_theme() {
     prompt_state.prompt_controls->apply_style(style.controls);
     apply_prompt_button_style(prompt_state.confirm_button);
     apply_prompt_button_style(prompt_state.cancel_button);
+
 }
+
+// Back/Escape cancels any interactive prompt, independently of its theme.
+// Notifications have no visible cancel button and remain non-interactive.
+class PromptWindow : public recompui::Element {
+protected:
+    void process_event(const recompui::Event& event) override {
+        if (event.type != recompui::EventType::MenuAction) return;
+        const auto action = std::get<recompui::EventMenuAction>(event.variant).action;
+        if ((action == recompui::MenuAction::Back || action == recompui::MenuAction::Toggle) &&
+            prompt_state.cancel_button->get_display() != recompui::Display::None)
+            run_cancel_callback();
+    }
+public:
+    PromptWindow(recompui::ResourceId id, recompui::Element* parent)
+        : Element(id, parent, recompui::Events(recompui::EventType::MenuAction)) {}
+};
 
 void recompui::init_prompt_context() {
     ContextId context = create_context();
@@ -80,7 +97,7 @@ void recompui::init_prompt_context() {
 
     prompt_state.ui_context = context;
 
-    Element* window = context.create_element<Element>(context.get_root_element());
+    Element* window = context.create_element<PromptWindow>(context.get_root_element());
     window->set_display(Display::Flex);
     window->set_flex_direction(FlexDirection::Column);
     window->set_background_color(theme::color::Transparent);
@@ -170,6 +187,11 @@ void show_prompt(std::function<void()>& prev_cancel_action, bool focus_on_cancel
             prev_cancel_action();
         }
     }
+    // Modal prompts always establish a keyboard/controller target, including
+    // when opened with the mouse. Notifications have no visible buttons.
+    auto* initial = focus_on_cancel ? prompt_state.cancel_button : prompt_state.confirm_button;
+    if (initial->get_display() != recompui::Display::None) initial->focus();
+
 }
 
 void recompui::open_choice_prompt(

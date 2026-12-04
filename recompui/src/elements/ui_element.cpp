@@ -744,6 +744,11 @@ Element *Element::get_nav_parent() {
 }
 
 void Element::set_as_navigation_container(NavigationType nav_type) {
+    // Changing orientation must not register the same container a second time.
+    if (is_nav_container) {
+        this->nav_type = nav_type;
+        return;
+    }
     is_nav_container = true;
     this->nav_type = nav_type;
 

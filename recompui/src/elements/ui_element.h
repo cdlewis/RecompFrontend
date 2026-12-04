@@ -93,6 +93,7 @@ private:
 
     bool is_nav_container = false;
     bool is_nav_wrapping = false;
+    std::optional<NavDirection> nav_exit_direction;
     NavigationType nav_type = NavigationType::Auto;
     bool is_primary_focus = false;
 
@@ -201,6 +202,7 @@ public:
     // Marks an element as a container around navigatable elements.
     // It tells the navigation system how directional input should be handled within this element's focusable children.
     void set_as_navigation_container(NavigationType nav_type);
+    void set_navigation_exit(NavDirection direction) { nav_exit_direction = direction; }
     // Sets if the navigation container should wrap when reaching the end of its children.
     void set_nav_wrapping(bool wrapping);
     // Within a group of navigatable elements, if the parent is navigated to, this one will be prioritized.

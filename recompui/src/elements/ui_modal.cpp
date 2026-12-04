@@ -189,9 +189,11 @@ void Modal::process_event(const Event &e) {
     switch (e.type) {
         case EventType::Update: {
             if (is_open) {
-                bool update_action_labels = false;
                 auto [current_device, current_profile] = get_last_input_info();
-                if (current_device != last_input_device || current_profile != last_input_profile) {
+                const bool pointer_pressed = menu_actions_wrapper && menu_actions_wrapper->is_pseudo_class_set("active");
+                if (!pointer_pressed &&
+                    (current_device != last_input_device || current_profile != last_input_profile)) {
+                    // Do not destroy a pressed action between mouse down and up.
                     render_menu_actions();
                 }
             }

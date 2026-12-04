@@ -321,6 +321,8 @@ public:
             if (mouse_is_active) {
                 mouse_is_active = false;
                 mouse_is_active_changed = true;
+                // Clear the old pointer hover when controller/keyboard focus takes over.
+                context->ProcessMouseLeave();
             }
         }
         else if (mouse_moved) {
@@ -392,12 +394,14 @@ public:
         // Clear keyboard/controller focus on mouse motion so hover is the only active visual state.
         // Form controls need to retain focus while the mouse is in use: RmlUi closes an open
         // select on blur, and inputs require focus for continued text entry.
+        // Custom controls can request the same behavior with data-preserve-mouse-focus.
         if (mouse_is_active && mouse_moved) {
             Rml::Element* focused = current_document->GetFocusLeafNode();
             if (focused &&
                 focused->GetTagName() != "select" &&
                 focused->GetTagName() != "input" &&
-                focused->GetTagName() != "textarea") {
+                focused->GetTagName() != "textarea" &&
+                !focused->HasAttribute("data-preserve-mouse-focus")) {
                 focused->Blur();
             }
         }
@@ -560,6 +564,7 @@ void recompui::queue_event(const SDL_Event& event) {
 bool recompui::try_deque_event(SDL_Event& out) {
     return ui_event_queue.try_dequeue(out);
 }
+
 
 recompui::MenuAction recompui::menu_action_mapping::menu_action_from_rml_key(const Rml::Input::KeyIdentifier& key) {
     auto it = recompui::menu_action_mapping::rml_key_to_action.find(key);
@@ -869,6 +874,12 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
             }
             else {
                 if (context_capturing_input) {
+                    if (cur_event.type == SDL_KEYDOWN && cur_event.key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+                        // Mouse hover clears control focus. Restore a key target in
+                        // the top menu before dispatching Escape, without changing
+                        // mouse mode or bypassing a focused dropdown/input.
+                        ui_state->update_focus(false, true);
+                    }
                     RmlSDL::InputEventHandler(ui_state->context, cur_event);
                 }
             }

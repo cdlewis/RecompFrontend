@@ -191,6 +191,12 @@ namespace recompui {
             print_debug_id(this_element, "↑ ");
             #endif
 
+            // A settings pane must not unwind through its siblings or the
+            // document footer when an internal row/grid reaches an edge.
+            if (this_element->nav_exit_direction && nav_direction != *this_element->nav_exit_direction) {
+                return original_focused_element;
+            }
+
             Element *nav_parent = this_element->get_nav_parent();
             if (nav_parent == nullptr) {
                 return this_element;
