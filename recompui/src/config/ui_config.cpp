@@ -5,6 +5,7 @@
 #include "recompinput/profiles.h"
 #include "util/file.h"
 #include "librecomp/game.hpp"
+#include <atomic>
 
 static std::vector<std::pair<std::string, recomp::config::Config>> configs;
 
@@ -17,6 +18,8 @@ struct PendingTab {
 static std::vector<PendingTab> pending_tabs;
 static std::function<void()> modal_on_close_callback = nullptr;
 static bool loaded_configs = false;
+static std::atomic_bool config_available{true};
+static bool config_init_requested = false;
 
 namespace recompui {
     static recompui::TabbedModal *config_modal = nullptr;
@@ -137,6 +140,8 @@ namespace recompui {
     }
 
     void config::init_modal() {
+        config_init_requested = true;
+        if (!is_available()) return;
         if (!loaded_configs) {
             throw std::runtime_error("Configurations have not been loaded. Call recompui::config::finalize() first.");
         }
@@ -145,6 +150,13 @@ namespace recompui {
             throw std::runtime_error("Config modal has already been initialized.");
         }
 
+        // Asset readiness can be announced from a launcher callback with its
+        // context open. Modal construction needs its own context temporarily.
+        const ContextId previous = try_close_current_context();
+        struct RestoreContext {
+            ContextId previous;
+            ~RestoreContext() { if (previous != ContextId::null()) previous.open(); }
+        } restore{previous};
         config_modal = TabbedModal::create_modal(ModalType::Fullscreen);
         config_modal->modal_root_context.open();
         for (auto &tab : pending_tabs) {
@@ -176,13 +188,22 @@ namespace recompui {
     }
 
     ContextId config::get_config_context_id() {
-        if (config_modal == nullptr) {
-            throw std::runtime_error("Config modal has not been initialized.");
-        }
+        if (config_modal == nullptr) return ContextId::null();
         return config_modal->modal_root_context;
     }
 
+    void config::set_available(bool available) {
+        config_available.store(available);
+        if (available && loaded_configs && config_init_requested && config_modal == nullptr) init_modal();
+    }
+
+    bool config::is_available() {
+        return config_available.load();
+    }
+
     void config::set_tab(const std::string &id) {
+        if (!is_available()) return;
+        if (!config_modal && loaded_configs && config_init_requested) init_modal();
         if (config_modal == nullptr) {
             throw std::runtime_error("No tab with ID '" + id + "' has been added to the config modal.");
         }
@@ -191,6 +212,8 @@ namespace recompui {
     }
 
     void config::open() {
+        if (!is_available()) return;
+        if (!config_modal && loaded_configs && config_init_requested) init_modal();
         if (config_modal == nullptr) {
             throw std::runtime_error("Config modal has not been initialized.");
         }
@@ -199,9 +222,7 @@ namespace recompui {
     }
 
     bool config::close() {
-        if (config_modal == nullptr) {
-            throw std::runtime_error("Config modal has not been initialized.");
-        }
+        if (config_modal == nullptr) return false;
 
         return config_modal->close();
     }

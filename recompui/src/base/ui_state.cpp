@@ -886,7 +886,7 @@ void draw_hook(plume::RenderCommandList* command_list, plume::RenderFramebuffer*
         }
 
         // If the config menu isn't open and the game has been started and either the escape key or select button are pressed, open the config menu.
-        if (!config_was_open && ultramodern::is_game_started()) {
+        if (!config_was_open && recompui::config::is_available() && ultramodern::is_game_started()) {
             bool open_config = false;
 
             switch (cur_event.type) {
@@ -1087,6 +1087,7 @@ void recompui::release_image(const std::string &src) {
 }
 
 void recompui::drop_files(const std::list<std::filesystem::path> &file_list) {
+    if (!recompui::config::is_available()) return;
     // Prevent mod installation after the game has started.
     if (ultramodern::is_game_started()) {
         return;

@@ -134,6 +134,11 @@ namespace recompui {
         // Sets a tab with the given ID to be hidden or visible. Can be used for debug tabs, or hidden configs.
         void set_tab_visible(const std::string &id, bool is_visible);
 
+        // Available by default. An app can defer settings until ROM-backed
+        // resources are ready. Change this on the UI thread after initialization.
+        void set_available(bool available);
+        bool is_available();
+
         void set_tab(const std::string &id);
         void open();
         bool close();
