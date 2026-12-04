@@ -34,6 +34,7 @@ namespace recompui {
         void apply_style(const Style &style);
         void set_visibility(Visibility visibility);
         void set_position(Position position);
+        void set_z_index(int z_index);
         void set_left(float left, Unit unit = Unit::Dp);
         void unset_left();
         void set_top(float top, Unit unit = Unit::Dp);
@@ -128,6 +129,11 @@ namespace recompui {
         void set_drag(Drag drag);
         void set_tab_index(TabIndex focus);
         void set_font_family(std::string_view family);
+        void inherit_font_family();
+        void inherit_typography();
+        void inherit_line_height();
+        void set_decorator(const std::string& declaration);
+        void set_font_effect(const std::string& declaration);
         void unset_transform();
         void set_translate_2D(float x, float y, Unit unit = Unit::Dp);
         void set_scale_2D(float scale_x, float scale_y);

@@ -12,7 +12,7 @@ file(GLOB COMPOSITES_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/composites/*.cp
 file(GLOB CONFIG_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/config/*.cpp)
 file(GLOB CORE_CXX_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp)
 file(GLOB DATA_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/data/*.cpp)
-file(GLOB ELEMENTS_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/elements/*.cpp)
+file(GLOB ELEMENTS_CXX_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/elements/*.cpp)
 file(GLOB RENDERER_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/*.cpp)
 file(GLOB RML_ELEMENTS_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/rml_elements/*.cpp)
 file(GLOB RML_HACKS_CXX_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/rml_hacks/*.cpp)
@@ -52,7 +52,9 @@ set(RT64_STATIC TRUE)
 set(RT64_SDL_WINDOW_VULKAN TRUE)
 add_compile_definitions(HLSL_CPU)
 
+find_package(Freetype REQUIRED)
 add_subdirectory(lib/RmlUi)
+target_link_libraries(recompui PRIVATE Freetype::Freetype)
 target_compile_definitions(rmlui_core PRIVATE LUNASVG_BUILD_STATIC)
 
 # TODO: Only necessary because frontend is unable to build standalone without the SDL2 Package.

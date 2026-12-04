@@ -5,6 +5,8 @@
 
 #include "slot_map.h"
 #include "RmlUi/Core/StreamMemory.h"
+#include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/StringUtilities.h>
 #include "RmlUi/../../Source/Core/DocumentHeader.h"
 
 #include "ultramodern/error_handling.hpp"
@@ -42,6 +44,7 @@ namespace recompui {
         std::vector<Element*> loose_elements;
         std::unordered_set<ResourceId> to_update;
         std::vector<std::tuple<ResourceId, std::string>> to_set_text;     
+        float last_dp_ratio = 0;
         bool captures_input = true;
         bool captures_mouse = true;
         Context(ResourceId rid, Rml::ElementDocument* document) : document(document), root_element(rid, document) {}
@@ -251,6 +254,24 @@ void recompui::init_styling(const std::filesystem::path& rcss_file) {
     Rml::RegisterPlugin(&init_base_rcss_plugin_instance);
 }
 
+bool recompui::append_stylesheet(std::string_view text) {
+    if (text.empty()) return true;
+    std::lock_guard lock{context_state.all_contexts_lock};
+    if (!context_state.style_sheet) return false;
+    Rml::StreamMemory stream(reinterpret_cast<const Rml::byte*>(text.data()), text.size());
+    stream.SetSourceURL("recompui runtime styles");
+    auto addition = Rml::Factory::InstanceStyleSheetStream(&stream);
+    if (!addition) return false;
+    context_state.style_sheet = context_state.style_sheet->CombineStyleSheetContainer(*addition);
+    for (const auto& [key, unused] : context_state.all_contexts.items()) {
+        (void)unused;
+        auto* item = context_state.all_contexts.get(key);
+        auto existing = item->document->GetStyleSheetContainer();
+        item->document->SetStyleSheetContainer(existing ? existing->CombineStyleSheetContainer(*addition) : addition);
+    }
+    return true;
+}
+
 recompui::ContextId recompui::create_context(const std::filesystem::path& path) {
     ContextId new_context = create_context_impl(nullptr);
 
@@ -434,6 +455,12 @@ void recompui::ContextId::process_updates() {
         context_error(*this, ContextErrorType::InternalError);
     }
 
+    const float density = opened_context->root_element.get_dp_to_pixel_ratio();
+    if (density != opened_context->last_dp_ratio) {
+        opened_context->last_dp_ratio = density;
+        opened_context->root_element.refresh_dp_layout();
+    }
+
     // Move the current update set into a local variable. This clears the update set
     // and allows it to be used to queue updates from any element callbacks.
     std::unordered_set<ResourceId> to_update = std::move(opened_context->to_update);
@@ -487,7 +514,25 @@ void recompui::ContextId::process_updates() {
         }
 
         // Perform the text update.
-        static_cast<Element*>(cur_resource->get())->base->SetInnerRML(text);
+        auto* element = static_cast<Element*>(cur_resource->get());
+        const auto center_bias = element->text_center_bias_dp;
+        auto* node = element->base->GetNumChildren() ? rmlui_dynamic_cast<Rml::ElementText*>(element->base->GetChild(0)) : nullptr;
+        const int count = element->base->GetNumChildren();
+        const bool plain = count == 1 || (count == 2 && element->base->GetChild(1)->GetTagName() == "text-highlight");
+        if (node && plain && text.find('<') == std::string::npos) {
+            // Plain captions keep their DOM and native animations when values
+            // change (for example while dragging a slider). Rich RML is rebuilt.
+            node->SetText(Rml::StringUtilities::DecodeRml(text));
+            element->update_text_rendering();
+        } else {
+            element->base->SetInnerRML(text);
+        }
+        // A DOM update may dispatch callbacks that remove the receiving control.
+        cur_resource = opened_context->resources.get(cur_key);
+        if (cur_resource && cur_resource->get() == element) {
+            element->invalidate_text_layout();
+            if (center_bias) element->center_text_ink(*center_bias);
+        }
     }
 }
 

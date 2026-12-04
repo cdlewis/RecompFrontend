@@ -8,6 +8,7 @@
 
 #include <unordered_set>
 #include <variant>
+#include <optional>
 
 namespace recompui {
 class Document;
@@ -53,6 +54,24 @@ class Element : public Style, public Rml::EventListener {
     friend class Document; // For navigation needs access to more properties than other elements should be able to.
     friend class RecompNav; // Same as above.
 private:
+    struct InteractionFlash;
+    std::unique_ptr<InteractionFlash> interaction_flash;
+    void update_interaction_flash();
+    std::unordered_set<Element*> interaction_dependents;
+    void watch_interaction(Element* source);
+    void detach_presentation_sources();
+    void queue_presentation_update();
+    void wake_interaction();
+    void invalidate_text_layout();
+    void refresh_dp_layout();
+    void update_text_rendering(bool layout_only = false);
+    bool snap_text_size = false;
+    bool text_rendering_dirty = false;
+    std::string blend_base_family, blend_highlight_family;
+    Element* text_interaction_source = nullptr;
+    std::optional<float> text_center_bias_dp;
+    std::optional<Rml::Property> requested_font_size;
+    std::optional<Rml::Property> requested_font_family;
     Rml::Element *base = nullptr;
     Rml::ElementPtr base_owning = {};
     uint32_t events_enabled = 0;
@@ -65,6 +84,7 @@ private:
     std::vector<Element *> children;
     std::string id;
     std::string debug_id = "";
+    bool destroying = false;
     bool shim = false;
     bool enabled = true;
     bool disabled_attribute = false;
@@ -102,6 +122,9 @@ protected:
     // Use of this method in inherited classes is discouraged unless it's necessary.
     void set_attribute(const Rml::String &attribute_key, const Rml::String &attribute_value);
     void remove_property(Rml::PropertyId property_id) override;
+    // Widgets with native, internally cloned captions can select their own target.
+    virtual Rml::Element* text_rendering_target(Rml::Element* element) { return can_set_text ? element : nullptr; }
+    virtual void on_dp_ratio_changed() {}
     virtual void process_event(const Event &e);
     virtual ElementValue get_element_value() { return std::monostate{}; }
     virtual void set_input_value(const ElementValue&) {}
@@ -129,9 +152,15 @@ public:
     std::string get_input_text();
     void set_input_text(std::string_view text);
     void set_src(std::string_view src);
+    void set_class(std::string_view name, bool enabled = true);
     void set_style_enabled(std::string_view style_name, bool enabled);
     bool is_style_enabled(std::string_view style_name);
     void apply_styles();
+    // Paint-only white/yellow feedback; source may be a parent control.
+    void set_interaction_flash(const Style& white, const Style& yellow, Element* source = nullptr, bool active_option = false, float period_seconds = 0.7f);
+    // Explicit policies for captions using discrete font strikes and coloured glyphs.
+    void set_font_size_snapping(bool enabled);
+    void set_text_crossfade(std::string base_family, std::string highlight_family, Element* source);
     void apply_style(const Style &style) { apply_style(&style); }
     bool is_element() override { return true; }
     float get_absolute_left();
@@ -147,6 +176,8 @@ public:
     float get_client_width();
     float get_client_height();
     float get_dp_to_pixel_ratio();
+    float get_font_line_height();
+    void center_text_ink(float frame_bias_dp = 0);
     void enable_focus();
     bool focus();
     void blur();

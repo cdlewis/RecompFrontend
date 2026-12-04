@@ -2,6 +2,8 @@
 #include "ui_element.h"
 
 #include <cassert>
+#include <RmlUi/Core/StyleSheetSpecification.h>
+#include <RmlUi/Core/PropertyDictionary.h>
 
 namespace recompui {
 
@@ -273,6 +275,10 @@ namespace recompui {
             set_property(Rml::PropertyId::Visibility, Rml::Style::Visibility::Hidden);
             break;
         }
+    }
+
+    void Style::set_z_index(int z_index) {
+        set_property(Rml::PropertyId::ZIndex, Rml::Property(z_index, Rml::Unit::NUMBER));
     }
 
     void Style::set_position(Position position) {
@@ -767,6 +773,41 @@ namespace recompui {
 
     void Style::set_tab_index(TabIndex tab_index) {
         set_property(Rml::PropertyId::TabIndex, to_rml(tab_index));
+    }
+
+    void Style::set_decorator(const std::string& declaration) {
+        Rml::PropertyDictionary properties;
+        if (Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, "decorator", declaration)) {
+            // Programmatic image paths are relative to the registered asset root.
+            properties.SetSourceOfAllProperties(std::make_shared<Rml::PropertySource>("", 0, "programmatic"));
+            if (const auto* property = properties.GetProperty(Rml::PropertyId::Decorator)) {
+                set_property(Rml::PropertyId::Decorator, *property);
+            }
+        }
+    }
+
+    void Style::set_font_effect(const std::string& declaration) {
+        Rml::PropertyDictionary properties;
+        if (Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, "font-effect", declaration)) {
+            if (const auto* property = properties.GetProperty(Rml::PropertyId::FontEffect)) {
+                set_property(Rml::PropertyId::FontEffect, *property);
+            }
+        }
+    }
+
+    void Style::inherit_line_height() {
+        remove_property(Rml::PropertyId::LineHeight);
+    }
+
+    void Style::inherit_typography() {
+        for (auto property : {Rml::PropertyId::FontFamily, Rml::PropertyId::FontSize,
+                              Rml::PropertyId::LineHeight, Rml::PropertyId::FontWeight,
+                              Rml::PropertyId::FontStyle, Rml::PropertyId::LetterSpacing})
+            remove_property(property);
+    }
+
+    void Style::inherit_font_family() {
+        remove_property(Rml::PropertyId::FontFamily);
     }
 
     void Style::set_font_family(std::string_view family) {

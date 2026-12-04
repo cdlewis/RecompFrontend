@@ -5,6 +5,7 @@
 #include <utility>
 #include <filesystem>
 #include <functional>
+#include <string_view>
 
 #include "RmlUi/Core.h"
 
@@ -72,6 +73,8 @@ namespace recompui {
     ContextId get_current_context();
     ContextId get_context_from_document(Rml::ElementDocument* document);
     void destroy_all_contexts();
+
+    bool append_stylesheet(std::string_view stylesheet);
 
     void register_ui_exports();
 } // namespace recompui

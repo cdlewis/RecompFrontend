@@ -5,8 +5,10 @@
 #include "recompui.h"
 #include "ui_element.h"
 #include "../core/ui_context.h"
+#include "ui_element_presentation.h"
 
 #include <cassert>
+#include <RmlUi/Core/Core.h>
 
 namespace recompui {
 
@@ -40,6 +42,8 @@ Element::Element(ResourceId rid, Element* parent, uint32_t events_enabled, Rml::
 }
 
 Element::~Element() {
+    destroying = true;
+    detach_presentation_sources();
     if (!shim) {
         clear_children();
         if (!base_owning) {
@@ -78,9 +82,21 @@ void Element::set_parent(Element *new_parent) {
 
 void Element::set_property(Rml::PropertyId property_id, const Rml::Property &property) {
     assert(base != nullptr);
+    const bool font_changed =
+        (property_id == Rml::PropertyId::FontSize && (!requested_font_size || *requested_font_size != property)) ||
+        (property_id == Rml::PropertyId::FontFamily && (!requested_font_family || *requested_font_family != property));
+    if (property_id == Rml::PropertyId::FontSize) requested_font_size = property;
+    if (property_id == Rml::PropertyId::FontFamily) requested_font_family = property;
 
-    base->SetProperty(property_id, property);
+    // Optical alignment is refreshed after font/state/scale changes. Avoid
+    // dirtying layout again when its resolved placement is already current.
+    const Rml::Property* current = base->GetLocalProperty(property_id);
+    if (current == nullptr || *current != property) base->SetProperty(property_id, property);
     Style::set_property(property_id, property);
+    if ((snap_text_size || !blend_base_family.empty()) &&
+        (property_id == Rml::PropertyId::FontSize || property_id == Rml::PropertyId::FontFamily))
+        update_text_rendering(true);
+    if (font_changed) invalidate_text_layout();
 }
 
 bool Element::animate_property(Rml::PropertyId property_id, const Rml::Property& target_value, float duration, Rml::Tween tween) {
@@ -141,7 +157,12 @@ void Element::register_event_listeners(uint32_t events_enabled) {
 }
 
 void Element::apply_style(const Style *style) {
+    bool font_changed = false;
     for (auto it : style->property_map) {
+        if (it.first == Rml::PropertyId::FontSize) font_changed |= !requested_font_size || *requested_font_size != it.second;
+        if (it.first == Rml::PropertyId::FontFamily) font_changed |= !requested_font_family || *requested_font_family != it.second;
+        if (it.first == Rml::PropertyId::FontSize) requested_font_size = it.second;
+        if (it.first == Rml::PropertyId::FontFamily) requested_font_family = it.second;
         // Skip redundant SetProperty calls to prevent dirtying unnecessary state.
         // This avoids expensive layout operations when a simple color-only style is applied.
         const Rml::Property* cur_value = base->GetLocalProperty(it.first);
@@ -149,13 +170,24 @@ void Element::apply_style(const Style *style) {
             base->SetProperty(it.first, it.second);
         }
     }
+    if ((snap_text_size || !blend_base_family.empty()) &&
+        (style->property_map.contains(Rml::PropertyId::FontSize) || style->property_map.contains(Rml::PropertyId::FontFamily)))
+        update_text_rendering(true);
+    if (font_changed) invalidate_text_layout();
 }
 
 void Element::remove_property(Rml::PropertyId property_id) {
+    if (property_id == Rml::PropertyId::FontFamily) requested_font_family.reset();
+    if (property_id == Rml::PropertyId::FontSize) requested_font_size.reset();
     base->RemoveProperty(property_id);
     if (property_map.find(property_id) != property_map.end()) {
         property_map.erase(property_id);
     }
+    if ((snap_text_size || !blend_base_family.empty()) &&
+        (property_id == Rml::PropertyId::FontSize || property_id == Rml::PropertyId::FontFamily))
+        update_text_rendering(true);
+    if (property_id == Rml::PropertyId::FontSize || property_id == Rml::PropertyId::FontFamily)
+        invalidate_text_layout();
 }
 
 void Element::apply_styles() {
@@ -166,6 +198,8 @@ void Element::apply_styles() {
             apply_style(styles[i]);
         }
     }
+    if (interaction_flash && interaction_flash->active)
+        apply_style(&interaction_flash->white);
 }
 
 void Element::propagate_disabled(bool disabled) {
@@ -180,6 +214,7 @@ void Element::propagate_disabled(bool disabled) {
             base->RemoveAttribute("disabled");
         }
 
+        wake_interaction();
         if (events_enabled & Events(EventType::Enable)) {
             handle_event(Event::enable_event(!attribute_state));
         }
@@ -195,7 +230,21 @@ void Element::handle_event(const Event& event) {
         recompui::queue_ui_callback(resource_id, event, callback);
     }
 
+    // Teardown can dispatch dropdown change/blur events after its resource slot
+    // has been removed. Never schedule animation work from those callbacks.
+    // Also do this before a callback which may destroy the receiving control.
+    if (event.type == EventType::Update) update_interaction_flash();
     process_event(event);
+    if (event.type == EventType::Update) {
+        const bool layout_dirty = text_rendering_dirty;
+        update_text_rendering();
+        if (layout_dirty && text_center_bias_dp) center_text_ink(*text_center_bias_dp);
+        text_rendering_dirty = false;
+    }
+}
+
+void Element::set_class(std::string_view name, bool enabled) {
+    base->SetClass(Rml::String{name}, enabled);
 }
 
 void Element::set_id(const std::string& new_id) {
@@ -217,6 +266,7 @@ recompui::MouseButton convert_rml_mouse_button(int button) {
 }
 
 void Element::ProcessEvent(Rml::Event &event) {
+    if (destroying) return;
     ContextId prev_context = recompui::try_close_current_context();
     ContextId context = ContextId::null();
     Rml::ElementDocument* doc = event.GetTargetElement()->GetOwnerDocument();
@@ -230,6 +280,11 @@ void Element::ProcessEvent(Rml::Event &event) {
     if (context != ContextId::null()) {
         did_open = context.open_if_not_already();
     }
+
+    if (context != ContextId::null() && event.GetPhase() == Rml::EventPhase::Target &&
+        (event.GetId() == Rml::EventId::Mouseover || event.GetId() == Rml::EventId::Mouseout ||
+         event.GetId() == Rml::EventId::Focus || event.GetId() == Rml::EventId::Blur))
+        wake_interaction();
 
     // Events that are processed during any phase.
     switch (event.GetId()) {
@@ -296,14 +351,14 @@ void Element::ProcessEvent(Rml::Event &event) {
     if (event.GetPhase() == Rml::EventPhase::Target) {
         switch (event.GetId()) {
         case Rml::EventId::Mouseover:
-            handle_event(Event::hover_event(true));
+            if (events_enabled & Events(EventType::Hover)) handle_event(Event::hover_event(true));
             context.get_root_element()->report_hovered_element(this);
             break;
         case Rml::EventId::Mouseout:
-            handle_event(Event::hover_event(false));
+            if (events_enabled & Events(EventType::Hover)) handle_event(Event::hover_event(false));
             break;
         case Rml::EventId::Focus: {
-            handle_event(Event::focus_event(true));
+            if (events_enabled & Events(EventType::Focus)) handle_event(Event::focus_event(true));
 
             // Only notify if this isn't the root document being focused (happens when documents are opened)
             auto root_doc = context.get_root_element();            
@@ -313,7 +368,7 @@ void Element::ProcessEvent(Rml::Event &event) {
             break;
         }
         case Rml::EventId::Blur:
-            handle_event(Event::focus_event(false));
+            if (events_enabled & Events(EventType::Focus)) handle_event(Event::focus_event(false));
             break;
         case Rml::EventId::Dragstart:
             handle_event(Event::drag_event(event.GetParameter("mouse_x", 0.0f), event.GetParameter("mouse_y", 0.0f), DragPhase::Start));
@@ -509,6 +564,7 @@ void Element::set_style_enabled(std::string_view style_name, bool enable) {
     }
 
     apply_styles();
+    wake_interaction();
 }
 
 bool Element::is_style_enabled(std::string_view style_name) {

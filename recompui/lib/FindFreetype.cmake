@@ -1,5 +1,8 @@
-set(FREETYPE_INCLUDE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/../freetype-windows-binaries/include)
-set(FREETYPE_LIBRARIES "${CMAKE_CURRENT_SOURCE_DIR}/../freetype-windows-binaries/release static/vs2015-2022/win64/freetype.lib")
+if(TARGET Freetype::Freetype)
+    return()
+endif()
+set(FREETYPE_INCLUDE_DIRS "${CMAKE_CURRENT_LIST_DIR}/freetype-windows-binaries/include")
+set(FREETYPE_LIBRARIES "${CMAKE_CURRENT_LIST_DIR}/freetype-windows-binaries/release static/vs2015-2022/win64/freetype.lib")
 add_library(Freetype::Freetype STATIC IMPORTED)
 set_target_properties(Freetype::Freetype PROPERTIES
 	IMPORTED_LOCATION ${FREETYPE_LIBRARIES}
