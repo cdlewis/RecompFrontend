@@ -6,6 +6,8 @@
 #include <variant>
 
 namespace recompui {
+    enum class ImageFilter { Linear, Nearest };
+
 
     constexpr std::string_view checked_state = "checked";
     constexpr std::string_view hover_state = "hover";

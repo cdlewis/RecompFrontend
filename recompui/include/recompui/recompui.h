@@ -113,8 +113,8 @@ namespace recompui {
     Rml::ElementDocument* create_empty_document();
     Rml::Element* get_child_by_tag(Rml::Element* parent, const std::string& tag);
 
-    void queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height);
-    void queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes);
+    void queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height, ImageFilter filter = ImageFilter::Linear);
+    void queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes, ImageFilter filter = ImageFilter::Linear);
     void release_image(const std::string &src);
 
     void drop_files(const std::list<std::filesystem::path> &file_list);

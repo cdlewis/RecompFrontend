@@ -70,6 +70,8 @@ struct TextureHandle {
     std::unique_ptr<plume::RenderTexture> texture;
     std::unique_ptr<plume::RenderDescriptorSet> set;
     bool transitioned = false;
+    // Only registered pixel assets opt into nearest filtering.
+    bool nearest = false;
 };
 
 template <typename T>
@@ -89,6 +91,7 @@ struct ImageFromBytes {
     uint32_t height;
     std::string name;
     std::vector<char> bytes;
+    recompui::ImageFilter filter = recompui::ImageFilter::Linear;
 };
 
 namespace recompui {
@@ -134,6 +137,7 @@ class RmlRenderInterface_RT64_impl : public Rml::RenderInterfaceCompatibility {
     std::unique_ptr<plume::RenderShader> vertex_shader_{};
     std::unique_ptr<plume::RenderShader> pixel_shader_{};
     std::unique_ptr<plume::RenderDescriptorSet> sampler_set_{};
+    std::unique_ptr<plume::RenderDescriptorSet> nearest_sampler_set_{};
     std::unique_ptr<plume::RenderDescriptorSetBuilder> texture_set_builder_{};
     std::unique_ptr<plume::RenderPipelineLayout> layout_{};
     std::unique_ptr<plume::RenderPipeline> pipeline_{};
@@ -189,7 +193,6 @@ public:
         samplerDesc.addressV = plume::RenderTextureAddressMode::CLAMP;
         samplerDesc.addressW = plume::RenderTextureAddressMode::CLAMP;
         nearestSampler_ = device_->createSampler(samplerDesc);
-
         samplerDesc.minFilter = plume::RenderFilter::LINEAR;
         samplerDesc.magFilter = plume::RenderFilter::LINEAR;
         samplerDesc.mipLODBias = -0.5f;
@@ -205,10 +208,13 @@ public:
         // Create the descriptor set that contains the sampler
         plume::RenderDescriptorSetBuilder sampler_set_builder{};
         sampler_set_builder.begin();
-        sampler_set_builder.addImmutableSampler(1, linearSampler_.get());
+        const auto sampler_index = sampler_set_builder.addSampler(1);
         sampler_set_builder.addConstantBuffer(3, 1); // Workaround D3D12 crash due to an empty RT64 descriptor set
         sampler_set_builder.end();
         sampler_set_ = sampler_set_builder.create(device_);
+        sampler_set_->setSampler(sampler_index, linearSampler_.get());
+        nearest_sampler_set_ = sampler_set_builder.create(device_);
+        nearest_sampler_set_->setSampler(sampler_index, nearestSampler_.get());
 
         // Create a builder for the descriptor sets that will contain textures
         texture_set_builder_ = std::make_unique<plume::RenderDescriptorSetBuilder>();
@@ -398,6 +404,9 @@ public:
             texture_handle.transitioned = true;
         }
 
+        // Both sampling modes use the same layout and pipelines. Descriptor
+        // sets are populated once, so recorded draws never share a mutable set.
+        list_->setGraphicsDescriptorSet(texture_handle.nearest ? nearest_sampler_set_.get() : sampler_set_.get(), 0);
         list_->setGraphicsDescriptorSet(texture_handle.set.get(), 1);
 
         RmlPushConstants constants{
@@ -471,7 +480,7 @@ public:
 
         std::unique_ptr<plume::RenderDescriptorSet> set = texture_set_builder_->create(device_);
         set->setTexture(gTexture_descriptor_index, texture->texture.get(), plume::RenderTextureLayout::SHADER_READ);
-        textures_.emplace(texture_handle, TextureHandle{ std::move(texture->texture), std::move(set), false });
+        textures_.emplace(texture_handle, TextureHandle{ std::move(texture->texture), std::move(set), false, img.filter == ImageFilter::Nearest });
         delete texture;
 
         return true;
@@ -602,7 +611,7 @@ public:
         }
 
         list_->setGraphicsPipelineLayout(layout_.get());
-        // Bind the set for descriptors that don't change across draws
+        // Start with linear sampling; individual textures may select nearest.
         list_->setGraphicsDescriptorSet(sampler_set_.get(), 0);
 
         window_width_ = image_width;
@@ -664,13 +673,13 @@ public:
         list_ = nullptr;
     }
 
-    void queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes) {
+    void queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes, ImageFilter filter) {
         // Width and height aren't used for file images, so set them to 0.
-        image_from_bytes_queue.enqueue(ImageFromBytes{ .type = ImageType::File, .width = 0, .height = 0, .name = src, .bytes = bytes });
+        image_from_bytes_queue.enqueue(ImageFromBytes{ .type = ImageType::File, .width = 0, .height = 0, .name = src, .bytes = bytes, .filter = filter });
     }
 
-    void queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height) {
-        image_from_bytes_queue.enqueue(ImageFromBytes{ .type = ImageType::RGBA32, .width = width, .height = height, .name = src, .bytes = bytes });
+    void queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height, ImageFilter filter) {
+        image_from_bytes_queue.enqueue(ImageFromBytes{ .type = ImageType::RGBA32, .width = width, .height = height, .name = src, .bytes = bytes, .filter = filter });
     }
 
     void flush_image_from_bytes_queue() {
@@ -714,14 +723,14 @@ void recompui::RmlRenderInterface_RT64::end(plume::RenderCommandList* list, plum
     impl->end(list, framebuffer);
 }
 
-void recompui::RmlRenderInterface_RT64::queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes) {
+void recompui::RmlRenderInterface_RT64::queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes, ImageFilter filter) {
     assert(static_cast<bool>(impl));
 
-    impl->queue_image_from_bytes_file(src, bytes);
+    impl->queue_image_from_bytes_file(src, bytes, filter);
 }
 
-void recompui::RmlRenderInterface_RT64::queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height) {
+void recompui::RmlRenderInterface_RT64::queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height, ImageFilter filter) {
     assert(static_cast<bool>(impl));
 
-    impl->queue_image_from_bytes_rgba32(src, bytes, width, height);
+    impl->queue_image_from_bytes_rgba32(src, bytes, width, height, filter);
 }

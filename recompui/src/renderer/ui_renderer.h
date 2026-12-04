@@ -30,8 +30,8 @@ namespace recompui {
         
         void start(plume::RenderCommandList* list, int image_width, int image_height);
         void end(plume::RenderCommandList* list, plume::RenderFramebuffer* framebuffer);
-        void queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes);
-        void queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height);
+        void queue_image_from_bytes_file(const std::string &src, const std::vector<char> &bytes, ImageFilter filter = ImageFilter::Linear);
+        void queue_image_from_bytes_rgba32(const std::string &src, const std::vector<char> &bytes, uint32_t width, uint32_t height, ImageFilter filter = ImageFilter::Linear);
     };
 } // namespace recompui
 
