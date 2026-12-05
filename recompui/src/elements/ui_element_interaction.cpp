@@ -71,7 +71,8 @@ void Element::update_interaction_flash() {
     if (!interaction_flash) return;
     auto& flash = *interaction_flash;
     auto* source = flash.source;
-    const bool active = source && source->is_enabled() &&
+    // A selected control keeps its selected appearance while hovered or focused.
+    const bool active = source && source->is_enabled() && !source->is_style_enabled(checked_state) &&
         (source->base->IsPseudoClassSet("hover") || source->base->IsPseudoClassSet("focus") ||
          (flash.active_option && source->is_style_enabled("active")));
     if (active == flash.active && !flash.dirty) return;
