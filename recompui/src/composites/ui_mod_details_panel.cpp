@@ -87,6 +87,9 @@ ModDetailsPanel::ModDetailsPanel(ResourceId rid, Element *parent) : Element(rid,
             if (theme::get_frontend_theme().mods.enable_toggle == theme::TogglePreset::Filled) enable_toggle->use_checkbox_style();
             enable_toggle->add_checked_callback([this](bool checked){ enable_toggle_checked(checked); });
 
+            auto* enabled_caption = context.create_element<Label>(enable_container, "Enabled", LabelStyle::Annotation);
+            appearance.enable_caption.apply(*enabled_caption);
+
             enable_label = context.create_element<Label>(enable_container, "", LabelStyle::Annotation);
             enable_label->set_color(theme::color::Primary);
         }

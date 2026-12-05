@@ -205,7 +205,7 @@ struct FrontendTheme {
         Style entry_thumbnail, entry_body;
         CaptionAppearance entry_description;
         Style details, list, header, header_details, thumbnail;
-        CaptionAppearance title, version, authors, description;
+        CaptionAppearance title, version, authors, description, enable_caption;
         TogglePreset enable_toggle = TogglePreset::Default;
     } mods;
 };
