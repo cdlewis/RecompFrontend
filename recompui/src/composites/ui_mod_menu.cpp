@@ -293,6 +293,7 @@ void ModMenu::refresh_mods(bool scan_mods) {
         recomp::mods::scan_mods();
     }
     mod_details = recomp::mods::get_all_mod_details(game_mod_id);
+    active_mod_index = -1;
     create_mod_list();
 }
 
@@ -779,7 +780,17 @@ void update_mod_list(bool scan_mods) {
 }
 
 void update_game_mod_id(const std::string &game_mod_id) {
+    if (current_game_mod_id == game_mod_id) return;
     current_game_mod_id = game_mod_id;
+    if (mod_menu) {
+        auto context = recompui::config::get_config_context_id();
+        auto previous = recompui::try_close_current_context();
+        context.open();
+        mod_menu->set_game_mod_id(game_mod_id);
+        mod_menu->queue_update();
+        context.close();
+        if (previous != ContextId::null()) previous.open();
+    }
 }
 
 const std::string &get_game_mod_id() {
